@@ -179,6 +179,24 @@ describe("réactivité", () => {
   );
 });
 
+describe("statistiques", () => {
+  test("une partie terminée apparaît dans les statistiques, même avec un joueur nommé « __proto__ »", TIMEOUT, () =>
+    withDevice(async ({ page }) => {
+      await startGame(page, ["__proto__", "Bart"], 1);
+      await playRound(page, 1);
+      await waitForScreen(page, "finished");
+      await page.click("#btn-finished-home");
+      await page.click("#btn-stats");
+      await waitForScreen(page, "stats");
+      await eventually(async () => (await page.locator(".stats-card").count()) === 2, { message: "deux fiches de joueur" });
+      const cards = await page.$$eval(".stats-card", (els) => els.map((el) => el.querySelector("h3").textContent));
+      assert.deepEqual(cards.sort(), ["Bart", "__proto__"]);
+      assert.match(await page.textContent(".stats-card"), /1 \(100%\)/, "le vainqueur compte 1 victoire sur 1 partie");
+      assert.equal(await page.evaluate(() => ({}).gamesPlayed), undefined, "aucun objet JavaScript modifié");
+    })
+  );
+});
+
 describe("lien d'équipage", () => {
   test("ouvrir le lien rejoint l'équipage et le retire de la barre d'adresse", TIMEOUT, () =>
     withDevice(async ({ page, crew }) => {
