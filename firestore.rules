@@ -11,11 +11,14 @@ service cloud.firestore {
     match /crews/{crew}/games/{gameId} {
       allow get, list: if validCrew(crew);
       allow create: if validCrew(crew) && validGame(request.resource.data);
-      // Une fois la partie créée, seuls les manches, les totaux et le statut évoluent.
+      // Une fois la partie créée, seuls les manches, les totaux et le statut évoluent. Les autres champs
+      // (joueurs, règles, nombre de manches) sont figés et ont été vérifiés à la création : ne pas les
+      // revérifier ici, sous peine de dépasser la limite de 1 000 expressions évaluées par requête
+      // (constaté avec 8 joueurs ayant chacun une photo).
       allow update: if validCrew(crew)
-        && validGame(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['rounds', 'totals', 'status', 'updatedAt']);
+             .hasOnly(['rounds', 'totals', 'status', 'updatedAt'])
+        && validProgress(request.resource.data);
       allow delete: if validCrew(crew);
     }
 
@@ -38,6 +41,14 @@ service cloud.firestore {
         && (!('createdAt' in g) || g.createdAt is timestamp)
         && (!('updatedAt' in g) || g.updatedAt is timestamp)
         && validPlayers(g.players);
+    }
+
+    // Champs qui évoluent au fil des manches.
+    function validProgress(g) {
+      return g.status in ['in_progress', 'finished']
+        && g.rounds is list && g.rounds.size() <= g.numRounds
+        && g.totals is map
+        && (!('updatedAt' in g) || g.updatedAt is timestamp);
     }
 
     // 2 à 8 joueurs. Les règles n'ont pas de boucle : chaque position est vérifiée explicitement.
