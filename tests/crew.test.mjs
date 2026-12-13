@@ -1,6 +1,37 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { generateCrewCode, normalizeCrewCode } from "../js/crew.js";
+import { generateCrewCode, normalizeCrewCode, crewLink, crewCodeFromHash, parseCrewInput } from "../js/crew.js";
+
+const APP = "https://wikijjsch.github.io/Skull_King/";
+const CODE = "K7MP-Q2ZA-8XHD-4RTN";
+
+describe("lien d'équipage", () => {
+  test("place le code dans le fragment de l'URL, jamais envoyé au serveur", () => {
+    assert.equal(crewLink(APP, CODE), `${APP}#equipage=${CODE}`);
+    assert.equal(crewLink(`${APP}#ancien`, CODE), `${APP}#equipage=${CODE}`);
+  });
+
+  test("retrouve le code depuis le fragment d'un lien", () => {
+    assert.equal(crewCodeFromHash(`#equipage=${CODE}`), CODE);
+    assert.equal(crewCodeFromHash("#equipage=k7mp-q2za-8xhd-4rtn"), CODE);
+    assert.equal(crewCodeFromHash(new URL(crewLink(APP, CODE)).hash), CODE);
+  });
+
+  test("ignore un fragment sans code valide", () => {
+    for (const hash of ["", "#", "#autre=1", "#equipage=", "#equipage=ABC", '#equipage="><b>', undefined]) {
+      assert.equal(crewCodeFromHash(hash), null);
+    }
+  });
+
+  test("accepte un code ou un lien complet collé dans le champ", () => {
+    assert.equal(parseCrewInput(CODE), CODE);
+    assert.equal(parseCrewInput(" k7mp q2za 8xhd 4rtn "), CODE);
+    assert.equal(parseCrewInput(`  ${crewLink(APP, CODE)}  `), CODE);
+    assert.equal(parseCrewInput(`${APP}#equipage=ABC`), null);
+    assert.equal(parseCrewInput(APP), null);
+    assert.equal(parseCrewInput(null), null);
+  });
+});
 
 const CODE_FORMAT = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/;
 

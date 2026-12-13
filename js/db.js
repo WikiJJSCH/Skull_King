@@ -105,10 +105,9 @@ function trackWrite(promise) {
   pendingWrites++;
   notifySync();
   promise
-    .then(() => {
-      lastSyncError = null;
-    })
     .catch((err) => {
+      // Le refus reste signalé jusqu'à ce que l'utilisateur le traite (dismissSyncError) : la réussite
+      // d'un envoi suivant ne prouve pas que l'enregistrement refusé a été rattrapé.
       console.error("Enregistrement refusé par le serveur", err);
       lastSyncError = err;
     })
@@ -116,6 +115,11 @@ function trackWrite(promise) {
       pendingWrites--;
       notifySync();
     });
+}
+
+export function dismissSyncError() {
+  lastSyncError = null;
+  notifySync();
 }
 
 /**
