@@ -20,6 +20,14 @@ describe("sw.js", () => {
     assert.doesNotMatch(sw, /cache\.put\(/);
   });
 
+  test("ne supprime que ses propres caches (origine partagée avec d'autres projets GitHub Pages)", () => {
+    const prefix = sw.match(/const CACHE_PREFIX = "([^"]+)"/)[1];
+    assert.equal(prefix, "skull-king-");
+    assert.match(sw, /const CACHE_NAME = CACHE_PREFIX \+ "/);
+    assert.match(sw, /keys\.filter\(\(k\) => k\.startsWith\(CACHE_PREFIX\) && k !== CACHE_NAME\)/);
+    assert.equal((sw.match(/caches\.delete\(/g) || []).length, 1, "un seul endroit supprime des caches");
+  });
+
   test("est enregistré même si app.js démarre après l'événement load de la page", () => {
     // db.js attend la vérification du stockage local : app.js peut s'exécuter après "load".
     const app = read("js/app.js");

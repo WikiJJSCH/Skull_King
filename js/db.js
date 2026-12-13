@@ -189,19 +189,33 @@ export function listAllGames(onResult) {
   return loadGames(gamesCollection(), "createdAt", onResult);
 }
 
+// Au-delà, le serveur est jugé trop lent et la partie est ouverte depuis le cache local.
+const SERVER_READ_TIMEOUT_MS = 1500;
+
 /**
- * Lit une partie, depuis le cache local si possible (instantané, et fonctionne hors ligne).
+ * Lit une partie depuis le serveur, pour tenir compte d'une correction faite sur un autre appareil.
+ * Si le serveur ne répond pas à temps (réseau lent ou absent), la version du cache local est utilisée.
+ * Les manches enregistrées hors ligne sur ce téléphone sont incluses dans les deux cas.
  * @returns {Promise<object | null>} null si la partie n'existe pas ou est inexploitable
  */
 export async function getGame(gameId) {
   const ref = doc(gamesCollection(), gameId);
+  const fromServer = getDoc(ref);
+  fromServer.catch(() => {}); // l'erreur éventuelle est traitée plus bas, pas en « promesse non gérée »
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), SERVER_READ_TIMEOUT_MS));
+  try {
+    const snap = await Promise.race([fromServer, timeout]);
+    if (snap) return snap.exists() ? toGame(snap) : null;
+  } catch (err) {
+    console.warn("Serveur injoignable, lecture de la partie depuis le cache", err);
+  }
   try {
     const cached = await getDocFromCache(ref);
     if (cached.exists()) return toGame(cached);
   } catch {
-    // Absente du cache : on interroge le serveur.
+    // Absente du cache : il ne reste qu'à attendre le serveur.
   }
-  const snap = await getDoc(ref);
+  const snap = await fromServer;
   return snap.exists() ? toGame(snap) : null;
 }
 

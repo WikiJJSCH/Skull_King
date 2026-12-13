@@ -5,7 +5,8 @@
 // l'utilisateur accepte de recharger (bandeau dans l'application), pour ne jamais interrompre une saisie.
 // À chaque modification d'un fichier mis en cache, changer CACHE_NAME.
 
-const CACHE_NAME = "skull-king-v10";
+const CACHE_PREFIX = "skull-king-";
+const CACHE_NAME = CACHE_PREFIX + "v11";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -52,7 +53,10 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      // Le site (wikijjsch.github.io) est partagé avec d'autres projets GitHub Pages : on ne supprime
+      // que les anciennes versions de Skull King, jamais les caches des autres applications.
+      const obsolete = keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME);
+      await Promise.all(obsolete.map((k) => caches.delete(k)));
       await self.clients.claim();
     })()
   );
