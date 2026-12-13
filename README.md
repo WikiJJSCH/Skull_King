@@ -54,6 +54,15 @@ Note : l'installation PWA complète ("Ajouter à l'écran d'accueil") nécessite
 plutôt une fois déployé sur GitHub Pages (voir ci-dessous). `localhost` fonctionne aussi pour ça sur
 l'ordinateur.
 
+### Tests automatisés
+
+Le calcul des scores (`js/scoring.js`) et la validation des avatars (`js/avatar.js`) sont couverts par
+des tests unitaires, sans dépendance à installer (Node.js 22 ou plus récent) :
+
+```bash
+node --test
+```
+
 ## 4. Déployer sur GitHub Pages
 
 1. Pousser ce dépôt sur GitHub (`git push`).
