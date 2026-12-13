@@ -69,6 +69,23 @@ des photos, format du code) :
 node --test
 ```
 
+### Tests des règles Firestore (émulateur)
+
+Les règles de [`firestore.rules`](firestore.rules) sont aussi testées en conditions réelles, dans
+l'émulateur Firestore : accès par code d'équipage, parties piégées refusées, champs figés après la
+création, partie la plus lourde possible (8 joueurs avec photo, 10 manches). Prérequis : un JDK 21 ou
+plus récent (variable `JAVA_HOME` ou `java` dans le `PATH`), puis une seule fois `npm install` pour les
+outils de développement (`firebase-tools`, `@firebase/rules-unit-testing`). L'application publiée, elle,
+n'a toujours aucune dépendance.
+
+```bash
+npm install          # une seule fois
+npm run test:rules   # démarre l'émulateur, exécute tests/emulator/, puis l'arrête
+```
+
+Après toute modification de `firestore.rules`, lancer ces tests **avant** de publier les règles dans la
+console Firebase.
+
 ## 4. Déployer sur GitHub Pages
 
 1. Pousser ce dépôt sur GitHub (`git push`).
