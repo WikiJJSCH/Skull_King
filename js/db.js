@@ -12,9 +12,9 @@ import {
   query,
   where,
   serverTimestamp,
-  writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { sanitizeGame } from "./game-data.js";
 
 let db = null;
 let crewCode = null;
@@ -40,8 +40,16 @@ function gamesCollection() {
   return collection(initDb(), "crews", crewCode, "games");
 }
 
-// Anciennes parties, rangées hors équipage avant l'introduction du code d'équipage.
-const LEGACY_GAMES_COLLECTION = "games";
+// Toute partie lue passe par sanitizeGame : une partie inexploitable est ignorée plutôt qu'affichée.
+function toGames(snapDocs) {
+  const games = [];
+  for (const d of snapDocs) {
+    const game = sanitizeGame(d.id, d.data());
+    if (game) games.push(game);
+    else console.warn(`Partie ${d.id} ignorée : format invalide`);
+  }
+  return games;
+}
 
 export async function createGame(gameData) {
   const docRef = await addDoc(gamesCollection(), {
@@ -61,7 +69,7 @@ export async function updateGame(gameId, partialData) {
 
 export async function getGame(gameId) {
   const snap = await getDoc(doc(gamesCollection(), gameId));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  return snap.exists() ? sanitizeGame(snap.id, snap.data()) : null;
 }
 
 export async function deleteGame(gameId) {
@@ -77,7 +85,7 @@ function toMillis(ts) {
 export async function listInProgressGames() {
   const q = query(gamesCollection(), where("status", "==", "in_progress"));
   const snap = await getDocs(q);
-  const games = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const games = toGames(snap.docs);
   games.sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
   return games;
 }
@@ -85,33 +93,8 @@ export async function listInProgressGames() {
 export async function listFinishedGames() {
   const q = query(gamesCollection(), where("status", "==", "finished"));
   const snap = await getDocs(q);
-  const games = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const games = toGames(snap.docs);
   games.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
   return games;
 }
 
-/**
- * Déplace les anciennes parties (hors équipage) dans l'équipage courant, en conservant leur identifiant
- * et leurs dates. Chaque partie est copiée puis supprimée dans un même lot atomique : en cas d'échec,
- * elle reste à son ancien emplacement et la migration peut être relancée.
- * @returns {Promise<{moved: number, failed: number}>}
- */
-export async function migrateLegacyGames() {
-  const database = initDb();
-  const snap = await getDocs(collection(database, LEGACY_GAMES_COLLECTION));
-  let moved = 0;
-  let failed = 0;
-  for (const legacyDoc of snap.docs) {
-    try {
-      const batch = writeBatch(database);
-      batch.set(doc(gamesCollection(), legacyDoc.id), legacyDoc.data());
-      batch.delete(legacyDoc.ref);
-      await batch.commit();
-      moved++;
-    } catch (err) {
-      console.error(`Migration impossible pour la partie ${legacyDoc.id}`, err);
-      failed++;
-    }
-  }
-  return { moved, failed };
-}

@@ -19,11 +19,7 @@ service cloud.firestore {
       allow delete: if validCrew(crew);
     }
 
-    // MIGRATION - anciennes parties, rangées hors équipage. Lecture et suppression seulement, le temps
-    // que l'appareil principal les déplace dans son équipage. À SUPPRIMER une fois la migration faite.
-    match /games/{gameId} {
-      allow read, delete: if true;
-    }
+    // Aucune autre collection n'est accessible (les anciennes parties de /games ont été migrées).
 
     // Même format que js/crew.js : 4 groupes de 4 caractères, sans I, O, 0 ni 1.
     function validCrew(crew) {
@@ -60,7 +56,8 @@ service cloud.firestore {
       return p is map
         && p.keys().hasAll(['id', 'name'])
         && p.keys().hasOnly(['id', 'name', 'avatar'])
-        && p.id is string && p.id.size() >= 1 && p.id.size() <= 64
+        // Même format que PLAYER_ID dans js/game-data.js : sans risque une fois inséré dans le HTML.
+        && p.id is string && p.id.matches('[A-Za-z0-9-]{1,64}')
         && p.name is string && p.name.size() >= 1 && p.name.size() <= 100
         && (!('avatar' in p) || p.avatar == null || validAvatar(p.avatar));
     }
