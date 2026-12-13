@@ -14,7 +14,6 @@ import { generateCrewCode, normalizeCrewCode } from "./crew.js";
 import { playerKey, knownPlayers, rematchSetup } from "./players.js";
 import {
   setCrew,
-  migrateLegacyGames,
   createGame,
   updateGame,
   getGame,
@@ -1221,25 +1220,10 @@ document.getElementById("btn-join-crew").addEventListener("click", async () => {
   await enterCrew(code);
 });
 
-document.getElementById("btn-create-crew").addEventListener("click", async (e) => {
-  const button = e.currentTarget;
-  button.disabled = true;
-  const code = generateCrewCode();
-  useCrew(code);
-  // Le premier équipage créé récupère les parties enregistrées avant l'introduction des équipages.
-  let migrationMessage = "";
-  try {
-    const { moved, failed } = await migrateLegacyGames();
-    if (moved > 0) migrationMessage += ` ${moved} partie(s) existante(s) y ont été rangées.`;
-    if (failed > 0) migrationMessage += ` ${failed} partie(s) n'ont pas pu être déplacées.`;
-  } catch (err) {
-    // Règles de migration retirées ou réseau indisponible : il n'y a rien à récupérer.
-    console.warn("Migration des anciennes parties ignorée", err);
-  }
-  button.disabled = false;
+document.getElementById("btn-create-crew").addEventListener("click", async () => {
   await enterCrew(
-    code,
-    `Équipage créé.${migrationMessage} Note bien son code : il permet de retrouver les parties sur un autre appareil.`
+    generateCrewCode(),
+    "Équipage créé. Note bien son code : il permet de retrouver les parties sur un autre appareil."
   );
 });
 

@@ -31,21 +31,12 @@ ou à une photo en base64 de 100 000 caractères au plus.
 > effacées, il suffit de le ressaisir (il est affiché en bas de l'écran d'accueil). Sans le code, les
 > parties de l'équipage sont inaccessibles : le noter en lieu sûr.
 
-### Migrer une installation existante
+Côté application, chaque partie lue est en plus reconstruite champ par champ avant affichage
+([`js/game-data.js`](js/game-data.js)) : nombres convertis, identifiants vérifiés, champs inconnus
+écartés. Une partie au format invalide est ignorée plutôt qu'affichée.
 
-Avant l'introduction des équipages, les parties étaient stockées dans la collection `games`, ouverte
-à tous. Pour les récupérer :
-
-1. Publier les règles de [`firestore.rules`](firestore.rules) **avant** de déployer la nouvelle version
-   de l'application. Elles laissent provisoirement lire et supprimer les anciennes parties (bloc
-   `MIGRATION`), mais plus en créer ni en modifier.
-2. Déployer l'application, puis sur l'appareil principal, choisir **Créer un nouvel équipage** :
-   les anciennes parties y sont déplacées automatiquement, avec leurs dates.
-3. Sur les autres appareils, choisir **Rejoindre l'équipage** et saisir le code.
-4. Supprimer le bloc `MIGRATION` des règles et publier à nouveau.
-
-Tant que l'étape 1 n'est pas faite, l'ancienne version de l'application reste fonctionnelle ; entre les
-étapes 1 et 2, elle peut consulter les parties mais plus en enregistrer.
+> Les parties créées avant l'introduction des équipages (collection `games`) ont été migrées en
+> décembre 2026 ; cette collection n'est plus accessible.
 
 ## 3. Tester en local
 
@@ -68,8 +59,9 @@ l'ordinateur.
 
 ### Tests automatisés
 
-Le calcul des scores (`js/scoring.js`), la validation des avatars (`js/avatar.js`) et les codes
-d'équipage (`js/crew.js`) sont couverts par des tests unitaires, sans dépendance à installer (Node.js 22
+Le calcul des scores (`js/scoring.js`), la validation des parties lues (`js/game-data.js`) et des
+avatars (`js/avatar.js`), les codes d'équipage (`js/crew.js`) et les joueurs habituels (`js/players.js`)
+sont couverts par des tests unitaires, sans dépendance à installer (Node.js 22
 ou plus récent). Un test vérifie aussi que `firestore.rules` reste aligné avec le code (icônes, taille
 des photos, format du code) :
 

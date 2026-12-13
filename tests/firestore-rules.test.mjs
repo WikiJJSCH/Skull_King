@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AVATAR_ICONS, LEGACY_AVATAR_ICONS, MAX_PHOTO_LENGTH } from "../js/avatar.js";
 import { generateCrewCode } from "../js/crew.js";
+import { PLAYER_ID } from "../js/game-data.js";
 
 const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 
@@ -32,5 +33,15 @@ describe("firestore.rules", () => {
     }
     assert.doesNotMatch("K7MP-Q2ZA-8XHD-4RT0", crewPattern);
     assert.doesNotMatch("games", crewPattern);
+  });
+
+  test("impose aux identifiants de joueur le même format que l'application", () => {
+    const rulesPattern = extract(/p\.id\.matches\('([^']*)'\)/, "Format des identifiants de joueur");
+    assert.equal(`^${rulesPattern}$`, PLAYER_ID.source);
+  });
+
+  test("n'ouvre plus l'ancienne collection des parties", () => {
+    assert.doesNotMatch(rules, /match \/games\//);
+    assert.doesNotMatch(rules, /if true/);
   });
 });
