@@ -7,6 +7,7 @@ import {
   computeTotals,
   validateRoundEntries,
   getBidOrder,
+  validateRuleValues,
 } from "../js/scoring.js";
 
 const rules = (overrides = {}) => ({
@@ -173,5 +174,24 @@ describe("getBidOrder", () => {
 
   test("le tour revient au premier joueur après un cycle complet", () => {
     assert.equal(getBidOrder(4, players).dealerIndex, 0);
+  });
+});
+
+describe("validateRuleValues", () => {
+  test("accepte les règles par défaut", () => {
+    assert.deepEqual(validateRuleValues(rules()), []);
+  });
+
+  test("refuse une valeur hors limites et nomme la règle concernée", () => {
+    const errors = validateRuleValues(rules({ bidSuccessPerTrick: 20000, card7Malus: -5000 }), {
+      bidSuccessPerTrick: "Annonce respectée",
+    });
+    assert.equal(errors.length, 2);
+    assert.match(errors[0], /^Annonce respectée : valeur entre -1000 et 1000/);
+    assert.match(errors[1], /^card7Malus/);
+  });
+
+  test("refuse une valeur non entière", () => {
+    assert.equal(validateRuleValues(rules({ bidZeroFail: 2.5 })).length, 1);
   });
 });

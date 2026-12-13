@@ -73,6 +73,27 @@ export const BONUS_LABELS = {
   secondCaptured: "Second capturé par Skull King/Sirène (ext.)",
 };
 
+// Valeurs de points configurables : au-delà, il s'agit presque sûrement d'une faute de frappe.
+export const RULE_VALUE_LIMIT = 1000;
+const RULE_VALUE_KEYS = ["bidZeroSuccess", "bidZeroFail", "bidSuccessPerTrick", "bidFailPerTrickDiff", ...BONUS_KEYS];
+
+/**
+ * Vérifie les valeurs de points saisies dans la configuration des règles.
+ * @param {object} rules - voir DEFAULT_RULES
+ * @param {object} labels - libellés à afficher par clé (repli : la clé elle-même)
+ * @returns {string[]} messages d'erreur (vide si tout est valide)
+ */
+export function validateRuleValues(rules, labels = {}) {
+  const errors = [];
+  for (const key of RULE_VALUE_KEYS) {
+    const value = rules[key];
+    if (!Number.isInteger(value) || Math.abs(value) > RULE_VALUE_LIMIT) {
+      errors.push(`${labels[key] || key} : valeur entre -${RULE_VALUE_LIMIT} et ${RULE_VALUE_LIMIT} attendue.`);
+    }
+  }
+  return errors;
+}
+
 export function emptyBonuses() {
   const bonuses = {};
   for (const key of BONUS_KEYS) bonuses[key] = 0;

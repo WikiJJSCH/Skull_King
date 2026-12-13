@@ -8,10 +8,17 @@ import {
   computeTotals,
   validateRoundEntries,
   getBidOrder,
+  validateRuleValues,
 } from "./scoring.js";
 import { AVATAR_ICONS, sanitizeAvatar } from "./avatar.js";
 import { generateCrewCode, normalizeCrewCode, crewLink, crewCodeFromHash, parseCrewInput } from "./crew.js";
-import { playerKey, knownPlayers, rematchSetup } from "./players.js";
+import {
+  playerKey,
+  knownPlayers,
+  rematchSetup,
+  validatePlayerNames,
+  MAX_PLAYER_NAME_LENGTH,
+} from "./players.js";
 import { escapeHtml } from "./html.js";
 import {
   setCrew,
@@ -26,6 +33,14 @@ import {
   watchPendingWritesFromPreviousSession,
   dismissSyncError,
 } from "./db.js";
+
+// Libellés des règles de base, pour les messages d'erreur de la configuration.
+const BASE_RULE_LABELS = {
+  bidZeroSuccess: "Annonce 0 réussie",
+  bidZeroFail: "Annonce 0 ratée",
+  bidSuccessPerTrick: "Annonce respectée",
+  bidFailPerTrickDiff: "Annonce ratée",
+};
 
 const SCREEN_NAV = {
   home: {},
@@ -309,7 +324,7 @@ function addPlayerRow(name = "", avatar = null) {
     <button type="button" class="player-avatar-btn" aria-label="Choisir un avatar">
       <span class="player-avatar player-avatar-initial">+</span>
     </button>
-    <input type="text" class="player-name-input" placeholder="Nom du joueur" />
+    <input type="text" class="player-name-input" placeholder="Nom du joueur" maxlength="${MAX_PLAYER_NAME_LENGTH}" />
     <button type="button" class="btn-remove-player" aria-label="Supprimer">✕</button>
   `;
   // Affecté comme propriété, le nom n'est jamais interprété comme du HTML.
@@ -561,18 +576,22 @@ async function startGame() {
     .filter((p) => p.name.length > 0);
   const names = playerInputs.map((p) => p.name);
 
-  if (names.length < 2) {
-    errorsEl.textContent = "Il faut au moins 2 joueurs.";
-    return;
-  }
-  const hasDuplicates = new Set(names).size !== names.length;
-  if (hasDuplicates) {
-    errorsEl.textContent = "Les noms des joueurs doivent être différents.";
+  // Tout ce que le serveur refuserait est signalé ici, avant de quitter l'écran : une partie refusée
+  // à la synchronisation serait perdue.
+  const nameError = validatePlayerNames(names);
+  if (nameError) {
+    errorsEl.textContent = nameError;
     return;
   }
 
   const numRounds = clamp(parseInt(document.getElementById("input-num-rounds").value, 10), 1, 10);
   const rules = readRuleInputsFromForm();
+  const ruleErrors = validateRuleValues(rules, { ...BASE_RULE_LABELS, ...BONUS_LABELS });
+  if (ruleErrors.length > 0) {
+    errorsEl.textContent = ruleErrors.join("\n");
+    document.getElementById("rules-config").open = true;
+    return;
+  }
   const players = playerInputs.map(({ name, avatar }) => ({ id: uid(), name, avatar }));
 
   const gameData = {
