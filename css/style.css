@@ -865,3 +865,54 @@ table.scoreboard tr.round-row-editable:active td {
 .history-confirm-delete .btn-small {
   margin-bottom: 0;
 }
+
+/* ---------- Équipage ---------- */
+
+.crew-info {
+  margin-top: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.crew-info-label {
+  font-family: var(--font-display);
+  color: var(--color-accent);
+  letter-spacing: 0.02em;
+}
+
+.crew-code {
+  margin: 0.4rem 0 0.6rem;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+}
+
+.crew-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.crew-info-actions .btn-small {
+  margin-bottom: 0;
+}
+
+.crew-info-hint {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+#input-crew-code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#crew-current {
+  margin-bottom: 1rem;
+}

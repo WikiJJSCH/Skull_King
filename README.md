@@ -17,23 +17,35 @@ sur un smartphone (un seul appareil partagé pendant la partie).
 
 ## 2. Règles de sécurité Firestore
 
-L'application n'utilise pas d'authentification (usage simple, un seul appareil partagé). Appliquer ces
-règles dans **Firestore Database > Règles** :
+L'application n'utilise pas de compte. Les parties sont rangées sous un **code d'équipage**
+(`crews/{code}/games`), généré au premier lancement : seuls les appareils qui connaissent ce code
+peuvent lire ou modifier ses parties. Le code fait 16 caractères tirés au hasard (80 bits), il ne
+peut donc pas être deviné, et les règles interdisent de lister les équipages existants.
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /games/{gameId} {
-      allow read, write: if true;
-    }
-  }
-}
-```
+Les règles se trouvent dans [`firestore.rules`](firestore.rules). Copier son contenu dans
+**Firestore Database > Règles**, puis **Publier**. En plus du code d'équipage, elles valident le format
+des parties : champs autorisés, 2 à 8 joueurs, 1 à 10 manches, avatars limités aux icônes de la galerie
+ou à une photo en base64 de 100 000 caractères au plus.
 
-⚠️ Ces règles sont ouvertes : toute personne connaissant la configuration du projet peut lire/écrire
-les parties. Acceptable pour un usage privé/familial, mais à garder en tête. Une évolution possible
-serait d'ajouter Firebase App Check ou une authentification anonyme si besoin.
+> Le code d'équipage est conservé dans le navigateur de chaque appareil. Si les données du site sont
+> effacées, il suffit de le ressaisir (il est affiché en bas de l'écran d'accueil). Sans le code, les
+> parties de l'équipage sont inaccessibles : le noter en lieu sûr.
+
+### Migrer une installation existante
+
+Avant l'introduction des équipages, les parties étaient stockées dans la collection `games`, ouverte
+à tous. Pour les récupérer :
+
+1. Publier les règles de [`firestore.rules`](firestore.rules) **avant** de déployer la nouvelle version
+   de l'application. Elles laissent provisoirement lire et supprimer les anciennes parties (bloc
+   `MIGRATION`), mais plus en créer ni en modifier.
+2. Déployer l'application, puis sur l'appareil principal, choisir **Créer un nouvel équipage** :
+   les anciennes parties y sont déplacées automatiquement, avec leurs dates.
+3. Sur les autres appareils, choisir **Rejoindre l'équipage** et saisir le code.
+4. Supprimer le bloc `MIGRATION` des règles et publier à nouveau.
+
+Tant que l'étape 1 n'est pas faite, l'ancienne version de l'application reste fonctionnelle ; entre les
+étapes 1 et 2, elle peut consulter les parties mais plus en enregistrer.
 
 ## 3. Tester en local
 
@@ -56,8 +68,10 @@ l'ordinateur.
 
 ### Tests automatisés
 
-Le calcul des scores (`js/scoring.js`) et la validation des avatars (`js/avatar.js`) sont couverts par
-des tests unitaires, sans dépendance à installer (Node.js 22 ou plus récent) :
+Le calcul des scores (`js/scoring.js`), la validation des avatars (`js/avatar.js`) et les codes
+d'équipage (`js/crew.js`) sont couverts par des tests unitaires, sans dépendance à installer (Node.js 22
+ou plus récent). Un test vérifie aussi que `firestore.rules` reste aligné avec le code (icônes, taille
+des photos, format du code) :
 
 ```bash
 node --test
