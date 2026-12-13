@@ -9,6 +9,7 @@ import {
   validateRoundEntries,
   getBidOrder,
 } from "./scoring.js";
+import { AVATAR_ICONS, sanitizeAvatar } from "./avatar.js";
 import { createGame, updateGame, getGame, listInProgressGames, listFinishedGames, deleteGame } from "./db.js";
 
 const SCREEN_NAV = {
@@ -247,15 +248,13 @@ function escapeHtml(str) {
 
 // ---------- Avatars joueur ----------
 
-const AVATAR_ICONS = ["⛵", "🧜‍♀️", "🦜", "⚓", "🗺️", "💰", "⚔️", "🧭"];
-
 function renderAvatar(player, extraClass = "") {
-  const avatar = player.avatar;
-  if (avatar && avatar.startsWith("data:image")) {
-    return `<img class="player-avatar ${extraClass}" src="${avatar}" alt="" />`;
+  const avatar = sanitizeAvatar(player.avatar);
+  if (avatar && avatar.type === "photo") {
+    return `<img class="player-avatar ${extraClass}" src="${escapeHtml(avatar.value)}" alt="" />`;
   }
   if (avatar) {
-    return `<span class="player-avatar ${extraClass}">${avatar}</span>`;
+    return `<span class="player-avatar ${extraClass}">${escapeHtml(avatar.value)}</span>`;
   }
   const initial = (player.name || "?").trim().charAt(0).toUpperCase() || "?";
   return `<span class="player-avatar player-avatar-initial ${extraClass}">${escapeHtml(initial)}</span>`;

@@ -1,4 +1,4 @@
-const CACHE_NAME = "skull-king-v4";
+const CACHE_NAME = "skull-king-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./css/style.css",
   "./js/app.js",
   "./js/scoring.js",
+  "./js/avatar.js",
   "./js/db.js",
   "./js/firebase-config.js",
   "./icons/icon-192.png",
