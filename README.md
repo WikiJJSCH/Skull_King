@@ -111,6 +111,32 @@ npm run test:rules   # démarre l'émulateur, exécute tests/emulator/, puis l'a
 Après toute modification de `firestore.rules`, lancer ces tests **avant** de publier les règles dans la
 console Firebase.
 
+### Tests de bout en bout (Chrome + émulateur)
+
+Ces tests pilotent l'application dans le vrai Chrome installé sur le poste (Playwright), branchée sur
+l'émulateur Firestore, et vérifient directement dans l'émulateur ce qui a été enregistré :
+
+- partie et manches enregistrées sur le serveur ;
+- manche jouée **hors ligne**, conservée après fermeture et relance de l'application, puis envoyée au
+  retour du réseau ;
+- envoi refusé par le serveur : bandeau d'erreur maintenu même après un envoi réussi ;
+- partie rouverte : version du serveur (modifiée depuis un autre appareil) ;
+- écrans immédiats avec un réseau qui traîne ;
+- lien d'équipage (ouverture, partage, collage) ;
+- nom piégé avec « Rejouer », nom trop long refusé avant la création.
+
+```bash
+npm run test:e2e     # démarre l'émulateur, exécute tests/e2e/, puis l'arrête
+```
+
+Prérequis : ceux des tests des règles, plus Google Chrome (`CHROME_PATH` permet d'indiquer un autre
+exécutable) et un accès Internet (le SDK Firebase est chargé depuis le CDN de Google). L'application est
+ouverte sur `127.0.0.1` avec `?emulator=PORT` : ce paramètre, sans effet ailleurs que sur `localhost`, la
+branche sur l'émulateur et un projet de démonstration. Toute requête vers la vraie base fait échouer les
+tests.
+
+**Avant chaque mise en ligne :** `npm test`, puis `npm run test:rules` et `npm run test:e2e`.
+
 ## 4. Déployer sur GitHub Pages
 
 1. Pousser ce dépôt sur GitHub (`git push`).

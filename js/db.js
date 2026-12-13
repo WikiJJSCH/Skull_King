@@ -11,6 +11,7 @@ import {
   getFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  connectFirestoreEmulator,
   collection,
   doc,
   setDoc,
@@ -60,9 +61,16 @@ const localPersistence = await probeIndexedDb();
 let db = null;
 let crewCode = null;
 
+// Tests de bout en bout uniquement (tests/e2e) : servie depuis cette machine avec « ?emulator=PORT »,
+// l'application utilise l'émulateur Firestore et un projet de démonstration au lieu de la vraie base.
+// Sans effet sur le site publié, dont l'adresse n'est jamais localhost.
+const isLocalhost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const emulatorPort = isLocalhost ? Number(new URLSearchParams(window.location.search).get("emulator")) : 0;
+export const EMULATOR_PROJECT_ID = "demo-skull-king";
+
 export function initDb() {
   if (!db) {
-    const app = initializeApp(firebaseConfig);
+    const app = initializeApp(emulatorPort ? { ...firebaseConfig, projectId: EMULATOR_PROJECT_ID } : firebaseConfig);
     if (localPersistence) {
       db = initializeFirestore(app, {
         localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
@@ -71,6 +79,7 @@ export function initDb() {
       console.warn("Stockage local indisponible : les enregistrements en attente restent en mémoire");
       db = getFirestore(app);
     }
+    if (emulatorPort) connectFirestoreEmulator(db, "127.0.0.1", emulatorPort);
   }
   return db;
 }

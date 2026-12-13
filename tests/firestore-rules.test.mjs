@@ -45,3 +45,11 @@ describe("firestore.rules", () => {
     assert.doesNotMatch(rules, /if true/);
   });
 });
+
+describe("firestore.rules et validation des noms", () => {
+  test("l'application refuse les noms avant la limite du serveur", async () => {
+    const { MAX_PLAYER_NAME_LENGTH } = await import("../js/players.js");
+    const serverLimit = Number(extract(/p\.name\.size\(\) <= (\d+)/, "Longueur max des noms"));
+    assert.ok(MAX_PLAYER_NAME_LENGTH <= serverLimit, `${MAX_PLAYER_NAME_LENGTH} > ${serverLimit}`);
+  });
+});

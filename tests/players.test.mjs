@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { playerKey, knownPlayers, rematchSetup } from "../js/players.js";
+import { playerKey, knownPlayers, rematchSetup, validatePlayerNames, MAX_PLAYER_NAME_LENGTH } from "../js/players.js";
 import { DEFAULT_RULES } from "../js/scoring.js";
 
 const game = (...players) => ({
@@ -91,5 +91,25 @@ describe("rematchSetup", () => {
     setup.rules.enabled.card8Bonus = false;
     setup.rules.bidZeroSuccess = 99;
     assert.deepEqual(DEFAULT_RULES, before);
+  });
+});
+
+describe("validatePlayerNames", () => {
+  test("accepte des noms valides", () => {
+    assert.equal(validatePlayerNames(["Anne", "Bart"]), null);
+    assert.equal(validatePlayerNames(["x".repeat(MAX_PLAYER_NAME_LENGTH), "Bart"]), null);
+  });
+
+  test("exige au moins 2 joueurs et au plus 8", () => {
+    assert.match(validatePlayerNames(["Anne"]), /au moins 2/);
+    assert.match(validatePlayerNames(Array.from({ length: 9 }, (_, i) => `J${i}`)), /8 joueurs au maximum/);
+  });
+
+  test("refuse un nom trop long, qui serait rejeté par le serveur", () => {
+    assert.match(validatePlayerNames(["x".repeat(MAX_PLAYER_NAME_LENGTH + 1), "Bart"]), /30 caractères au maximum/);
+  });
+
+  test("refuse les doublons, majuscules comprises", () => {
+    assert.match(validatePlayerNames(["Anne", "anne"]), /différents/);
   });
 });

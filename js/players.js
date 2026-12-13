@@ -9,6 +9,28 @@ export function playerKey(name) {
   return typeof name === "string" ? name.trim().toLocaleLowerCase("fr") : "";
 }
 
+// Bien en dessous de la limite imposée par firestore.rules (100) : un nom accepté ici ne peut pas être
+// refusé par le serveur au moment de la synchronisation.
+export const MAX_PLAYER_NAME_LENGTH = 30;
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 8;
+
+/**
+ * Vérifie les noms saisis avant de créer une partie.
+ * @param {string[]} names - noms déjà débarrassés des espaces autour, lignes vides exclues
+ * @returns {string | null} message d'erreur, ou null si les noms sont valides
+ */
+export function validatePlayerNames(names) {
+  if (names.length < MIN_PLAYERS) return `Il faut au moins ${MIN_PLAYERS} joueurs.`;
+  if (names.length > MAX_PLAYERS) return `${MAX_PLAYERS} joueurs au maximum.`;
+  const tooLong = names.find((name) => name.length > MAX_PLAYER_NAME_LENGTH);
+  if (tooLong) {
+    return `« ${tooLong.slice(0, 12)}… » : ${MAX_PLAYER_NAME_LENGTH} caractères au maximum par nom.`;
+  }
+  if (new Set(names.map(playerKey)).size !== names.length) return "Les noms des joueurs doivent être différents.";
+  return null;
+}
+
 /**
  * Liste les joueurs ayant déjà participé à une partie, les plus fréquents en premier.
  * Le nom et l'avatar retenus sont ceux de la partie la plus récente où le joueur apparaît.

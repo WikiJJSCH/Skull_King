@@ -6,11 +6,13 @@
   "scripts": {
     "test": "node --test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-skull-king \"node --test tests/emulator/*.emulator.mjs\"",
-    "cache:fingerprint": "node scripts/cache-fingerprint.mjs"
+    "cache:fingerprint": "node scripts/cache-fingerprint.mjs",
+    "test:e2e": "firebase emulators:exec --only firestore --project demo-skull-king \"node --test --test-concurrency=1 tests/e2e/*.e2e.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
     "firebase": "13.4.0",
-    "firebase-tools": "15.37.0"
+    "firebase-tools": "15.37.0",
+    "playwright-core": "1.65.1"
   }
 }
