@@ -18,6 +18,8 @@ import {
 } from "firebase/firestore";
 import { DEFAULT_RULES, computeTotals, emptyBonuses } from "../../js/scoring.js";
 import { generateCrewCode } from "../../js/crew.js";
+import { MAX_PHOTO_LENGTH } from "../../js/avatar.js";
+import assert from "node:assert/strict";
 
 const CREW = generateCrewCode();
 const UUID_A = "3f2b8c1e-9d4a-4b7e-8f21-0c5a6d7e8f90";
@@ -201,10 +203,24 @@ describe("modification d'une partie existante", () => {
 });
 
 describe("partie la plus lourde possible", () => {
-  // Les règles Firestore plafonnent le nombre d'expressions évaluées par requête : une vraie partie
-  // complète (8 joueurs avec photo, 10 manches) doit rester bien en dessous.
-  test("8 joueurs avec photo : création puis 10 manches validées une à une", async () => {
-    const players = Array.from({ length: 8 }, (_, i) => ({ id: `id-player-${i}`, name: `Joueur ${i + 1}`, avatar: PHOTO }));
+  // Deux plafonds de Firestore sont en jeu : 1 000 expressions évaluées par requête (règles) et 1 Mio par
+  // document. Une partie complète doit tenir dans les deux, y compris avec 8 photos à la taille
+  // maximale acceptée par l'application (MAX_PHOTO_LENGTH, js/avatar.js).
+  const maxPhoto = "data:image/jpeg;base64,";
+  const MAX_SIZE_PHOTO = maxPhoto + "A".repeat(MAX_PHOTO_LENGTH - maxPhoto.length);
+
+  for (const [label, avatar] of [
+    ["photo réaliste", PHOTO],
+    ["photo de taille maximale", MAX_SIZE_PHOTO],
+  ]) {
+    test(`8 joueurs, ${label} : création puis 10 manches validées une à une`, async () => {
+      await playHeaviestGame(avatar);
+    });
+  }
+
+  async function playHeaviestGame(avatar) {
+    assert.ok(avatar.length <= MAX_PHOTO_LENGTH);
+    const players = Array.from({ length: 8 }, (_, i) => ({ id: `id-player-${i}`, name: `Joueur ${i + 1}`, avatar }));
     await assertSucceeds(setDoc(gameRef("big"), newGame({ players, totals: computeTotals([], players) })));
     const rounds = [];
     for (let roundNumber = 1; roundNumber <= 10; roundNumber++) {
@@ -223,5 +239,5 @@ describe("partie la plus lourde possible", () => {
         })
       );
     }
-  });
+  }
 });

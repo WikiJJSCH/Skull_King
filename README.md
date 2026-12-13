@@ -27,9 +27,34 @@ Les règles se trouvent dans [`firestore.rules`](firestore.rules). Copier son co
 des parties : champs autorisés, 2 à 8 joueurs, 1 à 10 manches, avatars limités aux icônes de la galerie
 ou à une photo en base64 de 100 000 caractères au plus.
 
-> Le code d'équipage est conservé dans le navigateur de chaque appareil. Si les données du site sont
-> effacées, il suffit de le ressaisir (il est affiché en bas de l'écran d'accueil). Sans le code, les
-> parties de l'équipage sont inaccessibles : le noter en lieu sûr.
+> Sans le code, les parties de l'équipage sont inaccessibles : le noter en lieu sûr.
+
+### Mémorisation du code d'équipage
+
+Le code est conservé dans le stockage local du navigateur (`localStorage`). Ce stockage peut être perdu
+selon le navigateur et l'usage :
+
+| Situation | Comportement |
+|---|---|
+| Application installée sur l'écran d'accueil (iPhone, Android) | Code conservé tant que l'application reste installée. |
+| Safari sur iPhone/iPad/Mac, site non installé | Safari efface les données d'un site non visité depuis 7 jours. |
+| iPhone : Safari **et** application installée | Stockages séparés : le code saisi dans l'un n'existe pas dans l'autre. |
+| Chrome, Edge, Firefox (ordinateur, Android) | Code conservé, sauf effacement des données de navigation. |
+| Navigation privée (tous navigateurs) | Tout est effacé à la fermeture de la fenêtre. |
+
+Aucun stockage du navigateur n'échappe à ces règles (un cookie posé par la page est soumis au même
+plafond de 7 jours dans Safari). L'application propose donc un **lien d'équipage**
+(`…/Skull_King/#equipage=XXXX-XXXX-XXXX-XXXX`, bouton « Partager le lien » sur l'accueil) :
+
+- l'ouvrir rejoint l'équipage automatiquement, sur n'importe quel appareil et navigateur ;
+- le coller dans le champ « Code ou lien d'équipage » fonctionne aussi, notamment dans l'application
+  installée sur iPhone (les liens s'y ouvrent dans Safari, pas dans l'application) ;
+- le code est placé après `#` : le navigateur ne l'envoie jamais au serveur, et l'application le retire
+  de la barre d'adresse dès qu'il est enregistré.
+
+Le garder en favori ou dans une conversation familiale suffit pour ne jamais perdre l'équipage.
+L'application demande aussi au navigateur un stockage persistant (`navigator.storage.persist()`), qui
+évite l'effacement faute de place, mais pas la règle des 7 jours de Safari.
 
 Côté application, chaque partie lue est en plus reconstruite champ par champ avant affichage
 ([`js/game-data.js`](js/game-data.js)) : nombres convertis, identifiants vérifiés, champs inconnus

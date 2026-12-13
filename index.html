@@ -34,7 +34,13 @@
     <button id="btn-header-home" class="header-btn hidden" aria-label="Accueil">⌂</button>
   </header>
 
-  <div id="sync-status" class="sync-status hidden" role="status" aria-live="polite"></div>
+  <div id="sync-status" class="sync-status hidden" role="status" aria-live="polite">
+    <span id="sync-status-text"></span>
+    <span id="sync-error-actions" class="sync-actions hidden">
+      <button id="btn-sync-reload" type="button" class="btn btn-small">Recharger</button>
+      <button id="btn-sync-dismiss" type="button" class="btn btn-small">Ignorer</button>
+    </span>
+  </div>
   <div id="update-banner" class="sync-status update-banner hidden" role="status">
     <span>Une nouvelle version de l'application est disponible.</span>
     <button id="btn-apply-update" type="button" class="btn btn-small">Mettre à jour</button>
@@ -55,10 +61,14 @@
         <div class="crew-info-label">Code d'équipage</div>
         <div id="home-crew-code" class="crew-code"></div>
         <div class="crew-info-actions">
-          <button id="btn-copy-crew" type="button" class="btn btn-small">Copier</button>
+          <button id="btn-share-crew" type="button" class="btn btn-small">Partager le lien</button>
+          <button id="btn-copy-crew" type="button" class="btn btn-small">Copier le code</button>
           <button id="btn-change-crew" type="button" class="btn btn-small">Changer d'équipage</button>
         </div>
-        <p class="crew-info-hint">Saisis ce code sur un autre appareil pour y retrouver vos parties.</p>
+        <p class="crew-info-hint">
+          Le lien d'équipage ouvre l'application directement dans vos parties : envoie-le à la famille ou
+          garde-le en favori, il suffit pour retrouver l'équipage sur n'importe quel appareil.
+        </p>
       </div>
     </section>
 
@@ -70,10 +80,11 @@
         voir. Saisis le code d'un équipage existant, ou crée-en un nouveau.
       </p>
       <p id="crew-current" class="crew-info-hint hidden"></p>
-      <label>Code d'équipage
+      <label>Code ou lien d'équipage
         <input id="input-crew-code" type="text" autocomplete="off" autocapitalize="characters"
                spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" />
       </label>
+      <p class="crew-info-hint">Tu peux aussi coller ici le lien d'équipage reçu.</p>
       <p id="crew-errors" class="error-msg"></p>
       <div class="button-stack">
         <button id="btn-join-crew" type="button" class="btn btn-primary">Rejoindre l'équipage</button>

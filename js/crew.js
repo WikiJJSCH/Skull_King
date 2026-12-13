@@ -39,3 +39,41 @@ export function normalizeCrewCode(input) {
   }
   return formatCrewCode(raw);
 }
+
+// ---------- Lien d'équipage ----------
+// Le code est placé dans le fragment de l'URL (après #) : le navigateur ne l'envoie jamais au serveur,
+// et il n'apparaît donc pas dans les journaux de GitHub Pages.
+
+const CREW_LINK_PARAM = "equipage";
+
+/**
+ * Construit le lien qui ouvre l'application directement dans l'équipage.
+ * @param {string} appUrl - adresse de l'application (sans fragment)
+ * @param {string} code - code normalisé
+ */
+export function crewLink(appUrl, code) {
+  return `${appUrl.split("#")[0]}#${CREW_LINK_PARAM}=${code}`;
+}
+
+/**
+ * Retrouve un code d'équipage dans un fragment d'URL (« #equipage=... »).
+ * @param {string} hash - location.hash
+ * @returns {string | null}
+ */
+export function crewCodeFromHash(hash) {
+  if (typeof hash !== "string") return null;
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  return normalizeCrewCode(params.get(CREW_LINK_PARAM));
+}
+
+/**
+ * Accepte un code saisi à la main ou un lien d'équipage collé en entier.
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+export function parseCrewInput(input) {
+  if (typeof input !== "string") return null;
+  const hashIndex = input.indexOf("#");
+  if (hashIndex !== -1) return crewCodeFromHash(input.slice(hashIndex).trim());
+  return normalizeCrewCode(input);
+}

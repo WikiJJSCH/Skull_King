@@ -10,7 +10,7 @@ import {
   getBidOrder,
 } from "./scoring.js";
 import { AVATAR_ICONS, sanitizeAvatar } from "./avatar.js";
-import { generateCrewCode, normalizeCrewCode } from "./crew.js";
+import { generateCrewCode, normalizeCrewCode, crewLink, crewCodeFromHash, parseCrewInput } from "./crew.js";
 import { playerKey, knownPlayers, rematchSetup } from "./players.js";
 import { escapeHtml } from "./html.js";
 import {
@@ -24,6 +24,7 @@ import {
   deleteGame,
   onSyncStatus,
   watchPendingWritesFromPreviousSession,
+  dismissSyncError,
 } from "./db.js";
 
 const SCREEN_NAV = {
@@ -194,7 +195,8 @@ async function renderHome(message = "") {
   statusEl.textContent = message;
   listEl.innerHTML = "";
   document.getElementById("home-crew-code").textContent = currentCrewCode;
-  document.getElementById("btn-copy-crew").textContent = "Copier";
+  document.getElementById("btn-copy-crew").textContent = "Copier le code";
+  document.getElementById("btn-share-crew").textContent = "Partager le lien";
   const fresh = latestOnly("home");
   try {
     await listInProgressGames(
@@ -1301,6 +1303,20 @@ function useCrew(code) {
   saveCrewCode(code);
 }
 
+// Demande au navigateur de ne pas effacer les données du site faute de place (code d'équipage, parties
+// en cache). Appelée seulement quand l'utilisateur choisit un équipage : Firefox peut afficher une question.
+// Ne protège pas de la règle de Safari qui efface les données d'un site non visité depuis 7 jours (hors
+// application installée sur l'écran d'accueil) : c'est le rôle du lien d'équipage.
+function requestPersistentStorage() {
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+}
+
+function currentCrewLink() {
+  return crewLink(window.location.href, currentCrewCode);
+}
+
 function showCrewScreen() {
   const currentEl = document.getElementById("crew-current");
   currentEl.textContent = currentCrewCode
@@ -1321,18 +1337,21 @@ function enterCrew(code, message = "") {
 
 document.getElementById("btn-join-crew").addEventListener("click", async () => {
   const errorsEl = document.getElementById("crew-errors");
-  const code = normalizeCrewCode(document.getElementById("input-crew-code").value);
+  const code = parseCrewInput(document.getElementById("input-crew-code").value);
   if (!code) {
-    errorsEl.textContent = "Code invalide : il fait 16 caractères, par exemple K7MP-Q2ZA-8XHD-4RTN.";
+    errorsEl.textContent =
+      "Code invalide : il fait 16 caractères, par exemple K7MP-Q2ZA-8XHD-4RTN (ou colle le lien d'équipage).";
     return;
   }
+  requestPersistentStorage();
   await enterCrew(code);
 });
 
 document.getElementById("btn-create-crew").addEventListener("click", async () => {
+  requestPersistentStorage();
   await enterCrew(
     generateCrewCode(),
-    "Équipage créé. Note bien son code : il permet de retrouver les parties sur un autre appareil."
+    "Équipage créé. Partage son lien (bouton en bas de l'écran) pour retrouver les parties sur un autre appareil."
   );
 });
 
@@ -1349,6 +1368,26 @@ document.getElementById("btn-copy-crew").addEventListener("click", async (e) => 
   }
 });
 
+// Feuille de partage du système quand elle existe (iPhone, Android), sinon copie du lien.
+document.getElementById("btn-share-crew").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  const link = currentCrewLink();
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Skull King", text: "Rejoins notre équipage Skull King :", url: link });
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return; // partage annulé par l'utilisateur
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    button.textContent = "Lien copié !";
+  } catch {
+    button.textContent = "Copie impossible";
+  }
+});
+
 // ---------- État de synchronisation ----------
 
 // Avec un bon réseau, un envoi dure moins d'une seconde : le bandeau n'apparaît qu'au-delà,
@@ -1358,15 +1397,20 @@ let syncBannerTimer = null;
 
 function renderSyncStatus({ pending, error, persistent }) {
   const banner = document.getElementById("sync-status");
+  const text = document.getElementById("sync-status-text");
+  const errorActions = document.getElementById("sync-error-actions");
   clearTimeout(syncBannerTimer);
+  errorActions.classList.toggle("hidden", !error);
   if (error) {
-    banner.textContent =
-      "⚠️ Un enregistrement a été refusé par le serveur. Vérifie le code d'équipage et recharge l'application.";
+    // Reste affiché jusqu'à ce que l'utilisateur le traite, même si les envois suivants réussissent.
+    text.textContent =
+      "⚠️ Un enregistrement a été refusé par le serveur : la partie affichée peut différer de celle " +
+      "enregistrée. Recharge l'application pour retrouver la version du serveur.";
     banner.className = "sync-status sync-status-error";
   } else if (pending > 0) {
     syncBannerTimer = setTimeout(() => {
       // On n'annonce une sauvegarde sur le téléphone que si le stockage local a été vérifié.
-      banner.textContent = persistent
+      text.textContent = persistent
         ? "⏳ Enregistré sur ce téléphone : envoi automatique dès le retour du réseau."
         : "⏳ En attente d'envoi au serveur : garde l'application ouverte jusqu'au retour du réseau.";
       banner.className = "sync-status";
@@ -1378,13 +1422,45 @@ function renderSyncStatus({ pending, error, persistent }) {
 
 onSyncStatus(renderSyncStatus);
 
+// Les envois encore en attente sont conservés sur le téléphone : recharger ne perd que l'écriture refusée,
+// déjà annulée localement par Firestore.
+document.getElementById("btn-sync-reload").addEventListener("click", () => window.location.reload());
+document.getElementById("btn-sync-dismiss").addEventListener("click", dismissSyncError);
+
 // ---------- Démarrage ----------
 
-const savedCrewCode = loadCrewCode();
-if (savedCrewCode) {
-  enterCrew(savedCrewCode);
-  // Manches enregistrées hors ligne lors d'une session précédente et pas encore envoyées.
+/**
+ * Ouverture par un lien d'équipage (« #equipage=... ») : l'équipage du lien est rejoint, puis le code
+ * est retiré de la barre d'adresse (captures d'écran, historique partagé).
+ * @returns {boolean} true si l'adresse contenait un lien d'équipage valide
+ */
+function joinCrewFromLink() {
+  const linkCode = crewCodeFromHash(window.location.hash);
+  if (!linkCode) return false;
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  requestPersistentStorage();
+  const previousCode = currentCrewCode || loadCrewCode();
+  let message = "Équipage rejoint grâce au lien.";
+  if (previousCode === linkCode) message = "";
+  else if (previousCode) {
+    message = `Équipage du lien ouvert. L'équipage précédent (${previousCode}) reste accessible avec son code.`;
+  }
+  enterCrew(linkCode, message);
+  return true;
+}
+
+// Lien ouvert alors que l'application est déjà affichée : seul le fragment de l'adresse change.
+window.addEventListener("hashchange", joinCrewFromLink);
+
+if (joinCrewFromLink()) {
   watchPendingWritesFromPreviousSession();
 } else {
-  showCrewScreen();
+  const savedCrewCode = loadCrewCode();
+  if (savedCrewCode) {
+    enterCrew(savedCrewCode);
+    // Manches enregistrées hors ligne lors d'une session précédente et pas encore envoyées.
+    watchPendingWritesFromPreviousSession();
+  } else {
+    showCrewScreen();
+  }
 }

@@ -991,3 +991,15 @@ table.scoreboard tr.round-row-editable:active td {
 .update-banner .btn-small {
   margin-bottom: 0;
 }
+
+.sync-actions {
+  display: inline-flex;
+  gap: 0.5rem;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+
+.sync-actions .btn-small {
+  margin-bottom: 0;
+  padding: 0.3rem 0.75rem;
+}
