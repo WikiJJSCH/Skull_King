@@ -45,6 +45,35 @@
         <button id="btn-history" class="btn btn-secondary">Historique des parties</button>
         <button id="btn-stats" class="btn btn-secondary">Statistiques</button>
       </div>
+      <div class="crew-info">
+        <div class="crew-info-label">Code d'équipage</div>
+        <div id="home-crew-code" class="crew-code"></div>
+        <div class="crew-info-actions">
+          <button id="btn-copy-crew" type="button" class="btn btn-small">Copier</button>
+          <button id="btn-change-crew" type="button" class="btn btn-small">Changer d'équipage</button>
+        </div>
+        <p class="crew-info-hint">Saisis ce code sur un autre appareil pour y retrouver vos parties.</p>
+      </div>
+    </section>
+
+    <!-- Équipage -->
+    <section class="screen" id="screen-crew">
+      <h2>Équipage</h2>
+      <p>
+        Les parties sont rangées sous un code d'équipage : seuls les appareils qui le connaissent peuvent les
+        voir. Saisis le code d'un équipage existant, ou crée-en un nouveau.
+      </p>
+      <p id="crew-current" class="crew-info-hint hidden"></p>
+      <label>Code d'équipage
+        <input id="input-crew-code" type="text" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" />
+      </label>
+      <p id="crew-errors" class="error-msg"></p>
+      <div class="button-stack">
+        <button id="btn-join-crew" type="button" class="btn btn-primary">Rejoindre l'équipage</button>
+        <button id="btn-create-crew" type="button" class="btn btn-secondary">Créer un nouvel équipage</button>
+        <button id="btn-cancel-crew" type="button" class="btn btn-small hidden">Annuler</button>
+      </div>
     </section>
 
     <!-- Règles du jeu -->

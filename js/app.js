@@ -10,7 +10,17 @@ import {
   getBidOrder,
 } from "./scoring.js";
 import { AVATAR_ICONS, sanitizeAvatar } from "./avatar.js";
-import { createGame, updateGame, getGame, listInProgressGames, listFinishedGames, deleteGame } from "./db.js";
+import { generateCrewCode, normalizeCrewCode } from "./crew.js";
+import {
+  setCrew,
+  migrateLegacyGames,
+  createGame,
+  updateGame,
+  getGame,
+  listInProgressGames,
+  listFinishedGames,
+  deleteGame,
+} from "./db.js";
 
 const SCREEN_NAV = {
   home: {},
@@ -22,6 +32,7 @@ const SCREEN_NAV = {
   "history-detail": { back: "history" },
   stats: { back: "home" },
   rules: { back: "home" },
+  crew: {},
 };
 
 let currentGame = null;
@@ -147,11 +158,13 @@ function renderInProgressItem(g) {
     </div>`;
 }
 
-async function renderHome() {
+async function renderHome(message = "") {
   const statusEl = document.getElementById("home-status");
   const listEl = document.getElementById("in-progress-list");
-  statusEl.textContent = "";
+  statusEl.textContent = message;
   listEl.innerHTML = "";
+  document.getElementById("home-crew-code").textContent = currentCrewCode;
+  document.getElementById("btn-copy-crew").textContent = "Copier";
   try {
     const games = await listInProgressGames();
     if (games.length > 0) {
@@ -1053,6 +1066,101 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// ---------- Équipage ----------
+
+const CREW_STORAGE_KEY = "skullKingCrewCode";
+let currentCrewCode = "";
+
+function loadCrewCode() {
+  try {
+    return normalizeCrewCode(localStorage.getItem(CREW_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function saveCrewCode(code) {
+  try {
+    localStorage.setItem(CREW_STORAGE_KEY, code);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function useCrew(code) {
+  currentCrewCode = code;
+  setCrew(code);
+  saveCrewCode(code);
+}
+
+function showCrewScreen() {
+  const currentEl = document.getElementById("crew-current");
+  currentEl.textContent = currentCrewCode
+    ? `Équipage actuel : ${currentCrewCode}. Note-le avant de changer, sinon ses parties seront inaccessibles depuis cet appareil.`
+    : "";
+  currentEl.classList.toggle("hidden", !currentCrewCode);
+  document.getElementById("btn-cancel-crew").classList.toggle("hidden", !currentCrewCode);
+  document.getElementById("input-crew-code").value = "";
+  document.getElementById("crew-errors").textContent = "";
+  showScreen("crew");
+}
+
+async function enterCrew(code, message = "") {
+  useCrew(code);
+  await renderHome(message);
+  showScreen("home");
+}
+
+document.getElementById("btn-join-crew").addEventListener("click", async () => {
+  const errorsEl = document.getElementById("crew-errors");
+  const code = normalizeCrewCode(document.getElementById("input-crew-code").value);
+  if (!code) {
+    errorsEl.textContent = "Code invalide : il fait 16 caractères, par exemple K7MP-Q2ZA-8XHD-4RTN.";
+    return;
+  }
+  await enterCrew(code);
+});
+
+document.getElementById("btn-create-crew").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  const code = generateCrewCode();
+  useCrew(code);
+  // Le premier équipage créé récupère les parties enregistrées avant l'introduction des équipages.
+  let migrationMessage = "";
+  try {
+    const { moved, failed } = await migrateLegacyGames();
+    if (moved > 0) migrationMessage += ` ${moved} partie(s) existante(s) y ont été rangées.`;
+    if (failed > 0) migrationMessage += ` ${failed} partie(s) n'ont pas pu être déplacées.`;
+  } catch (err) {
+    // Règles de migration retirées ou réseau indisponible : il n'y a rien à récupérer.
+    console.warn("Migration des anciennes parties ignorée", err);
+  }
+  button.disabled = false;
+  await enterCrew(
+    code,
+    `Équipage créé.${migrationMessage} Note bien son code : il permet de retrouver les parties sur un autre appareil.`
+  );
+});
+
+document.getElementById("btn-cancel-crew").addEventListener("click", () => navigateTo("home"));
+document.getElementById("btn-change-crew").addEventListener("click", showCrewScreen);
+
+document.getElementById("btn-copy-crew").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText(currentCrewCode);
+    button.textContent = "Copié !";
+  } catch {
+    button.textContent = "Copie impossible";
+  }
+});
+
 // ---------- Démarrage ----------
 
-renderHome().then(() => showScreen("home"));
+const savedCrewCode = loadCrewCode();
+if (savedCrewCode) {
+  enterCrew(savedCrewCode);
+} else {
+  showCrewScreen();
+}

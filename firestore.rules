@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Règles Firestore de Skull King - à publier dans Console Firebase > Firestore Database > Règles.
+// Voir README.md, section 2.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Parties d'un équipage : accessibles uniquement à qui connaît le code d'équipage.
+    // Aucune règle ne porte sur /crews/{crew} lui-même : impossible de lister les équipages existants.
+    match /crews/{crew}/games/{gameId} {
+      allow get, list: if validCrew(crew);
+      allow create: if validCrew(crew) && validGame(request.resource.data);
+      // Une fois la partie créée, seuls les manches, les totaux et le statut évoluent.
+      allow update: if validCrew(crew)
+        && validGame(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['rounds', 'totals', 'status', 'updatedAt']);
+      allow delete: if validCrew(crew);
+    }
+
+    // MIGRATION - anciennes parties, rangées hors équipage. Lecture et suppression seulement, le temps
+    // que l'appareil principal les déplace dans son équipage. À SUPPRIMER une fois la migration faite.
+    match /games/{gameId} {
+      allow read, delete: if true;
+    }
+
+    // Même format que js/crew.js : 4 groupes de 4 caractères, sans I, O, 0 ni 1.
+    function validCrew(crew) {
+      return crew.matches('[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}');
+    }
+
+    function validGame(g) {
+      return g.keys().hasAll(['status', 'players', 'numRounds', 'rules', 'rounds', 'totals'])
+        && g.keys().hasOnly(['status', 'players', 'numRounds', 'rules', 'rounds', 'totals',
+                             'createdAt', 'updatedAt'])
+        && g.status in ['in_progress', 'finished']
+        && g.numRounds is int && g.numRounds >= 1 && g.numRounds <= 10
+        && g.rounds is list && g.rounds.size() <= g.numRounds
+        && g.rules is map
+        && g.totals is map
+        && (!('createdAt' in g) || g.createdAt is timestamp)
+        && (!('updatedAt' in g) || g.updatedAt is timestamp)
+        && validPlayers(g.players);
+    }
+
+    // 2 à 8 joueurs. Les règles n'ont pas de boucle : chaque position est vérifiée explicitement.
+    function validPlayers(p) {
+      return p is list && p.size() >= 2 && p.size() <= 8
+        && validPlayer(p[0]) && validPlayer(p[1])
+        && (p.size() < 3 || validPlayer(p[2]))
+        && (p.size() < 4 || validPlayer(p[3]))
+        && (p.size() < 5 || validPlayer(p[4]))
+        && (p.size() < 6 || validPlayer(p[5]))
+        && (p.size() < 7 || validPlayer(p[6]))
+        && (p.size() < 8 || validPlayer(p[7]));
+    }
+
+    function validPlayer(p) {
+      return p is map
+        && p.keys().hasAll(['id', 'name'])
+        && p.keys().hasOnly(['id', 'name', 'avatar'])
+        && p.id is string && p.id.size() >= 1 && p.id.size() <= 64
+        && p.name is string && p.name.size() >= 1 && p.name.size() <= 100
+        && (!('avatar' in p) || p.avatar == null || validAvatar(p.avatar));
+    }
+
+    // Même contrôle que js/avatar.js : icône connue, ou photo en base64 strict de taille limitée.
+    function validAvatar(a) {
+      return a is string
+        && (a in ['⛵', '🧜‍♀️', '🦜', '⚓', '🗺️', '💰', '⚔️', '🧭', '🏴‍☠️', '💀']
+            || (a.size() <= 100000
+                && a.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}')));
+    }
+  }
+}
