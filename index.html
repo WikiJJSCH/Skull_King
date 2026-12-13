@@ -34,6 +34,8 @@
     <button id="btn-header-home" class="header-btn hidden" aria-label="Accueil">⌂</button>
   </header>
 
+  <div id="sync-status" class="sync-status hidden" role="status" aria-live="polite"></div>
+
   <main id="app">
     <!-- Accueil -->
     <section class="screen" id="screen-home">
@@ -358,6 +360,7 @@
     <!-- Historique -->
     <section class="screen" id="screen-history">
       <h2>Historique des parties</h2>
+      <p id="history-status" class="error-msg"></p>
       <div id="history-list"></div>
     </section>
 
