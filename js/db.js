@@ -1,17 +1,29 @@
 // Wrapper Firestore - centralise tous les accès à la base de données.
+//
+// Fonctionnement hors ligne : les parties sont conservées dans un cache local (IndexedDB).
+// - Les lectures affichent d'abord le cache, puis la version du serveur dès qu'elle arrive.
+// - Les écritures sont appliquées immédiatement sur l'appareil et envoyées au serveur dès que le
+//   réseau le permet, y compris après une fermeture de l'application. L'interface n'attend donc
+//   jamais le serveur ; onSyncStatus() permet d'afficher les envois en attente.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
+  initializeFirestore,
   getFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
-  addDoc,
   doc,
+  setDoc,
   updateDoc,
   deleteDoc,
   getDoc,
+  getDocFromCache,
   getDocs,
+  getDocsFromCache,
   query,
   where,
   serverTimestamp,
+  waitForPendingWrites,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { sanitizeGame } from "./game-data.js";
@@ -22,7 +34,15 @@ let crewCode = null;
 export function initDb() {
   if (!db) {
     const app = initializeApp(firebaseConfig);
-    db = getFirestore(app);
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      });
+    } catch (err) {
+      // Stockage local indisponible (navigation privée...) : l'application fonctionne en ligne seulement.
+      console.warn("Cache Firestore local indisponible", err);
+      db = getFirestore(app);
+    }
   }
   return db;
 }
@@ -40,61 +60,147 @@ function gamesCollection() {
   return collection(initDb(), "crews", crewCode, "games");
 }
 
+// ---------- Suivi des envois au serveur ----------
+
+let pendingWrites = 0;
+let lastSyncError = null;
+const syncListeners = new Set();
+
+function notifySync() {
+  const status = { pending: pendingWrites, error: lastSyncError };
+  for (const listener of syncListeners) listener(status);
+}
+
+// La promesse d'une écriture Firestore ne se résout qu'à la confirmation du serveur : elle sert à
+// suivre l'envoi, jamais à bloquer l'interface.
+function trackWrite(promise) {
+  pendingWrites++;
+  notifySync();
+  promise
+    .then(() => {
+      lastSyncError = null;
+    })
+    .catch((err) => {
+      console.error("Enregistrement refusé par le serveur", err);
+      lastSyncError = err;
+    })
+    .finally(() => {
+      pendingWrites--;
+      notifySync();
+    });
+}
+
+/**
+ * Abonne un écouteur à l'état des envois : { pending: nombre d'envois en attente, error: dernier refus }.
+ * Les écritures laissées en attente par une session précédente sont aussi suivies.
+ */
+export function onSyncStatus(listener) {
+  syncListeners.add(listener);
+  listener({ pending: pendingWrites, error: lastSyncError });
+}
+
+export function watchPendingWritesFromPreviousSession() {
+  trackWrite(waitForPendingWrites(initDb()));
+}
+
+// ---------- Lecture ----------
+
 // Toute partie lue passe par sanitizeGame : une partie inexploitable est ignorée plutôt qu'affichée.
-function toGames(snapDocs) {
-  const games = [];
-  for (const d of snapDocs) {
-    const game = sanitizeGame(d.id, d.data());
-    if (game) games.push(game);
-    else console.warn(`Partie ${d.id} ignorée : format invalide`);
-  }
-  return games;
+// Les dates d'une partie pas encore confirmée par le serveur sont estimées plutôt que laissées vides.
+function toGame(snap) {
+  const game = sanitizeGame(snap.id, snap.data({ serverTimestamps: "estimate" }));
+  if (!game) console.warn(`Partie ${snap.id} ignorée : format invalide`);
+  return game;
 }
 
-export async function createGame(gameData) {
-  const docRef = await addDoc(gamesCollection(), {
-    ...gameData,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return docRef.id;
-}
-
-export async function updateGame(gameId, partialData) {
-  await updateDoc(doc(gamesCollection(), gameId), {
-    ...partialData,
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function getGame(gameId) {
-  const snap = await getDoc(doc(gamesCollection(), gameId));
-  return snap.exists() ? sanitizeGame(snap.id, snap.data()) : null;
-}
-
-export async function deleteGame(gameId) {
-  await deleteDoc(doc(gamesCollection(), gameId));
-}
-
-// Tri effectué côté client (et non via orderBy Firestore) pour éviter d'exiger
-// un index composite manuel sur (status, updatedAt/createdAt) côté Firebase.
 function toMillis(ts) {
   return ts && typeof ts.toMillis === "function" ? ts.toMillis() : 0;
 }
 
-export async function listInProgressGames() {
-  const q = query(gamesCollection(), where("status", "==", "in_progress"));
-  const snap = await getDocs(q);
-  const games = toGames(snap.docs);
-  games.sort((a, b) => toMillis(b.updatedAt) - toMillis(a.updatedAt));
+// Tri effectué côté client (et non via orderBy Firestore) pour éviter d'exiger
+// un index composite manuel sur (status, updatedAt/createdAt) côté Firebase.
+function toSortedGames(snapshot, sortField) {
+  const games = snapshot.docs.map(toGame).filter(Boolean);
+  games.sort((a, b) => toMillis(b[sortField]) - toMillis(a[sortField]));
   return games;
 }
 
-export async function listFinishedGames() {
-  const q = query(gamesCollection(), where("status", "==", "finished"));
-  const snap = await getDocs(q);
-  const games = toGames(snap.docs);
-  games.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
-  return games;
+/**
+ * Transmet les parties du cache local dès qu'elles sont disponibles, puis celles du serveur.
+ * @param {Function} onResult - appelée une ou deux fois avec la liste des parties
+ * @returns {Promise<void>} rejetée seulement si ni le cache ni le serveur n'ont pu répondre
+ */
+async function loadGames(gamesQuery, sortField, onResult) {
+  let delivered = false;
+  try {
+    const cached = await getDocsFromCache(gamesQuery);
+    if (!cached.empty) {
+      onResult(toSortedGames(cached, sortField));
+      delivered = true;
+    }
+  } catch {
+    // Pas de cache local : on attend le serveur.
+  }
+  try {
+    onResult(toSortedGames(await getDocs(gamesQuery), sortField));
+  } catch (err) {
+    if (!delivered) throw err;
+    console.warn("Serveur injoignable, parties affichées depuis le cache", err);
+  }
 }
 
+export function listInProgressGames(onResult) {
+  return loadGames(query(gamesCollection(), where("status", "==", "in_progress")), "updatedAt", onResult);
+}
+
+export function listFinishedGames(onResult) {
+  return loadGames(query(gamesCollection(), where("status", "==", "finished")), "createdAt", onResult);
+}
+
+export function listAllGames(onResult) {
+  return loadGames(gamesCollection(), "createdAt", onResult);
+}
+
+/**
+ * Lit une partie, depuis le cache local si possible (instantané, et fonctionne hors ligne).
+ * @returns {Promise<object | null>} null si la partie n'existe pas ou est inexploitable
+ */
+export async function getGame(gameId) {
+  const ref = doc(gamesCollection(), gameId);
+  try {
+    const cached = await getDocFromCache(ref);
+    if (cached.exists()) return toGame(cached);
+  } catch {
+    // Absente du cache : on interroge le serveur.
+  }
+  const snap = await getDoc(ref);
+  return snap.exists() ? toGame(snap) : null;
+}
+
+// ---------- Écriture ----------
+
+/** Crée une partie et renvoie aussitôt son identifiant, sans attendre le serveur. */
+export function createGame(gameData) {
+  const ref = doc(gamesCollection());
+  trackWrite(
+    setDoc(ref, {
+      ...gameData,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
+  return ref.id;
+}
+
+export function updateGame(gameId, partialData) {
+  trackWrite(
+    updateDoc(doc(gamesCollection(), gameId), {
+      ...partialData,
+      updatedAt: serverTimestamp(),
+    })
+  );
+}
+
+export function deleteGame(gameId) {
+  trackWrite(deleteDoc(doc(gamesCollection(), gameId)));
+}

@@ -19,7 +19,10 @@ import {
   getGame,
   listInProgressGames,
   listFinishedGames,
+  listAllGames,
   deleteGame,
+  onSyncStatus,
+  watchPendingWritesFromPreviousSession,
 } from "./db.js";
 
 const SCREEN_NAV = {
@@ -130,11 +133,38 @@ function showScreen(name) {
   window.scrollTo(0, 0);
 }
 
-async function navigateTo(name) {
-  if (name === "home") await renderHome();
-  else if (name === "history") await renderHistoryList();
-  else if (name === "stats") await renderStats();
+// L'écran s'affiche immédiatement ; son contenu se remplit ensuite (cache local, puis serveur).
+function navigateTo(name) {
   showScreen(name);
+  if (name === "home") renderHome();
+  else if (name === "history") renderHistoryList();
+  else if (name === "stats") renderStats();
+}
+
+// Un chargement plus ancien et plus lent ne doit pas écraser l'affichage d'un chargement plus récent.
+const loadGenerations = {};
+function latestOnly(key) {
+  const generation = (loadGenerations[key] = (loadGenerations[key] || 0) + 1);
+  return (render) =>
+    (...args) => {
+      if (loadGenerations[key] === generation) render(...args);
+    };
+}
+
+/**
+ * Empêche une action d'être relancée par un double appui tant qu'elle n'est pas terminée.
+ * @param {HTMLElement} el - bouton (désactivé pendant l'action) ou élément porteur du verrou
+ */
+async function runOnce(el, action) {
+  if (el.dataset.busy === "true") return;
+  el.dataset.busy = "true";
+  if ("disabled" in el) el.disabled = true;
+  try {
+    await action();
+  } finally {
+    delete el.dataset.busy;
+    if ("disabled" in el) el.disabled = false;
+  }
 }
 
 // ---------- Accueil ----------
@@ -164,18 +194,45 @@ async function renderHome(message = "") {
   listEl.innerHTML = "";
   document.getElementById("home-crew-code").textContent = currentCrewCode;
   document.getElementById("btn-copy-crew").textContent = "Copier";
+  const fresh = latestOnly("home");
   try {
-    const games = await listInProgressGames();
-    if (games.length > 0) {
-      listEl.innerHTML =
-        '<p class="table-hint">Parties en cours (touche pour reprendre) :</p>' +
-        games.map(renderInProgressItem).join("");
-    }
+    await listInProgressGames(
+      fresh((games) => {
+        listEl.innerHTML =
+          games.length > 0
+            ? '<p class="table-hint">Parties en cours (touche pour reprendre) :</p>' +
+              games.map(renderInProgressItem).join("")
+            : "";
+      })
+    );
   } catch (err) {
     console.error(err);
-    statusEl.textContent =
-      "Impossible de contacter la base de données. Vérifie la configuration Firebase (js/firebase-config.js) et ta connexion.";
+    fresh(() => {
+      statusEl.textContent = "Impossible de charger les parties en cours. Vérifie ta connexion.";
+    })();
   }
+}
+
+/**
+ * Ouvre une partie, en affichant un message plutôt que de rester muet si elle ne peut pas être lue.
+ * @param {HTMLElement} statusEl - zone où afficher l'éventuelle erreur
+ * @param {Function} onLoaded - reçoit la partie chargée
+ */
+async function openGame(gameId, statusEl, onLoaded) {
+  statusEl.textContent = "";
+  let game;
+  try {
+    game = await getGame(gameId);
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "Impossible d'ouvrir cette partie. Vérifie ta connexion et réessaie.";
+    return;
+  }
+  if (!game) {
+    statusEl.textContent = "Cette partie est introuvable ou illisible.";
+    return;
+  }
+  onLoaded(game);
 }
 
 document.getElementById("in-progress-list").addEventListener("click", async (e) => {
@@ -194,25 +251,19 @@ document.getElementById("in-progress-list").addEventListener("click", async (e) 
     return;
   }
   if (e.target.closest(".btn-confirm-delete")) {
-    try {
-      await deleteGame(gameId);
-      item.remove();
-    } catch (err) {
-      console.error(err);
-      item.querySelector(".history-confirm-delete").classList.add("hidden");
-      item.querySelector(".btn-delete-history").classList.remove("hidden");
-    }
+    deleteGame(gameId);
+    item.remove();
     return;
   }
   if (e.target.closest("button")) return;
 
-  try {
-    currentGame = await getGame(gameId);
-    renderRoundScreen();
-    showScreen("round");
-  } catch (err) {
-    console.error(err);
-  }
+  await runOnce(item, () =>
+    openGame(gameId, document.getElementById("home-status"), (game) => {
+      currentGame = game;
+      renderRoundScreen();
+      showScreen("round");
+    })
+  );
 });
 
 // ---------- Configuration (setup) ----------
@@ -276,22 +327,21 @@ function addPlayerRow(name = "", avatar = null) {
 
 let knownPlayerList = [];
 
-function gameTimestamp(game) {
-  return game.createdAt && typeof game.createdAt.toMillis === "function" ? game.createdAt.toMillis() : 0;
-}
 
 async function loadKnownPlayers() {
-  const container = document.getElementById("known-players");
-  container.classList.add("hidden");
+  document.getElementById("known-players").classList.add("hidden");
   try {
-    const [inProgress, finished] = await Promise.all([listInProgressGames(), listFinishedGames()]);
-    const games = [...inProgress, ...finished].sort((a, b) => gameTimestamp(b) - gameTimestamp(a));
-    knownPlayerList = knownPlayers(games);
+    // Parties triées de la plus récente à la plus ancienne, comme l'attend knownPlayers.
+    await listAllGames(latestOnly("known-players")((games) => renderKnownPlayers(knownPlayers(games))));
   } catch (err) {
     // Sans historique, la saisie manuelle des noms reste possible.
     console.error(err);
-    knownPlayerList = [];
   }
+}
+
+function renderKnownPlayers(players) {
+  const container = document.getElementById("known-players");
+  knownPlayerList = players;
   document.getElementById("known-players-list").innerHTML = knownPlayerList
     .map(
       (p, i) => `
@@ -498,7 +548,7 @@ document.getElementById("btn-add-player").addEventListener("click", () => {
 
 document.getElementById("btn-reset-rules").addEventListener("click", () => fillRuleInputs(DEFAULT_RULES));
 
-document.getElementById("btn-start-game").addEventListener("click", async () => {
+async function startGame() {
   const errorsEl = document.getElementById("setup-errors");
   errorsEl.textContent = "";
 
@@ -534,17 +584,20 @@ document.getElementById("btn-start-game").addEventListener("click", async () => 
     totals: computeTotals([], players),
   };
 
+  // La partie est enregistrée sur l'appareil immédiatement, puis envoyée au serveur dès que possible.
   try {
-    const id = await createGame(gameData);
+    const id = createGame(gameData);
     currentGame = { id, ...gameData };
-    renderRoundScreen();
-    showScreen("round");
   } catch (err) {
     console.error(err);
-    errorsEl.textContent =
-      "Impossible de créer la partie. Vérifie la configuration Firebase (js/firebase-config.js) et ta connexion.";
+    errorsEl.textContent = "Impossible de créer la partie. Recharge l'application et réessaie.";
+    return;
   }
-});
+  renderRoundScreen();
+  showScreen("round");
+}
+
+document.getElementById("btn-start-game").addEventListener("click", (e) => runOnce(e.currentTarget, startGame));
 
 document.getElementById("btn-new-game").addEventListener("click", () => {
   initSetupScreen();
@@ -722,8 +775,7 @@ function renderRoundScreen(editIndex = null) {
   updateTricksCounter();
 }
 
-document.getElementById("btn-validate-round").addEventListener("click", async () => {
-  getAudioContext(); // amorcé tout de suite pour rester dans le geste utilisateur (iOS/Safari)
+async function validateRound() {
   const errorsEl = document.getElementById("round-errors");
   errorsEl.textContent = "";
   const isEdit = editingRoundIndex !== null;
@@ -777,16 +829,16 @@ document.getElementById("btn-validate-round").addEventListener("click", async ()
     : "in_progress";
   const newTotals = computeTotals(newRounds, currentGame.players);
 
+  // Enregistrée sur l'appareil immédiatement, puis envoyée au serveur dès que le réseau le permet.
   try {
-    await updateGame(currentGame.id, {
+    updateGame(currentGame.id, {
       rounds: newRounds,
       totals: newTotals,
       status: newStatus,
     });
   } catch (err) {
     console.error(err);
-    errorsEl.textContent =
-      "La manche est calculée mais n'a pas pu être sauvegardée en ligne. Vérifie ta connexion.";
+    errorsEl.textContent = "La manche n'a pas pu être enregistrée. Réessaie.";
     return;
   }
 
@@ -805,6 +857,11 @@ document.getElementById("btn-validate-round").addEventListener("click", async ()
     renderScoreboard();
     showScreen("scoreboard");
   }
+}
+
+document.getElementById("btn-validate-round").addEventListener("click", (e) => {
+  getAudioContext(); // amorcé tout de suite pour rester dans le geste utilisateur (iOS/Safari)
+  runOnce(e.currentTarget, validateRound);
 });
 
 // ---------- Tableau des scores ----------
@@ -997,13 +1054,25 @@ document.getElementById("btn-finished-home").addEventListener("click", () => nav
 async function renderHistoryList() {
   const container = document.getElementById("history-list");
   container.textContent = "Chargement...";
+  document.getElementById("history-status").textContent = "";
+  const fresh = latestOnly("history");
   try {
-    const games = await listFinishedGames();
-    if (games.length === 0) {
-      container.textContent = "Aucune partie terminée pour le moment.";
-      return;
-    }
-    container.innerHTML = games
+    await listFinishedGames(fresh(renderHistoryItems));
+  } catch (err) {
+    console.error(err);
+    fresh(() => {
+      container.textContent = "Impossible de charger l'historique. Vérifie ta connexion.";
+    })();
+  }
+}
+
+function renderHistoryItems(games) {
+  const container = document.getElementById("history-list");
+  if (games.length === 0) {
+    container.textContent = "Aucune partie terminée pour le moment.";
+    return;
+  }
+  container.innerHTML = games
       .map((g) => {
         const winners = getWinners(g);
         const winnerNames = winners.map((w) => escapeHtml(w.name));
@@ -1028,10 +1097,6 @@ async function renderHistoryList() {
           </div>`;
       })
       .join("");
-  } catch (err) {
-    console.error(err);
-    container.textContent = "Impossible de charger l'historique. Vérifie ta connexion.";
-  }
 }
 
 document.getElementById("history-list").addEventListener("click", async (e) => {
@@ -1050,21 +1115,18 @@ document.getElementById("history-list").addEventListener("click", async (e) => {
     return;
   }
   if (e.target.closest(".btn-confirm-delete")) {
-    try {
-      await deleteGame(gameId);
-      item.remove();
-    } catch (err) {
-      console.error(err);
-      item.querySelector(".history-confirm-delete").classList.add("hidden");
-      item.querySelector(".btn-delete-history").classList.remove("hidden");
-    }
+    deleteGame(gameId);
+    item.remove();
     return;
   }
   if (e.target.closest("button")) return;
 
-  const game = await getGame(gameId);
-  renderHistoryDetail(game);
-  showScreen("history-detail");
+  await runOnce(item, () =>
+    openGame(gameId, document.getElementById("history-status"), (game) => {
+      renderHistoryDetail(game);
+      showScreen("history-detail");
+    })
+  );
 });
 
 function renderHistoryDetail(game) {
@@ -1117,13 +1179,24 @@ function computePlayerStats(games) {
 async function renderStats() {
   const container = document.getElementById("stats-content");
   container.textContent = "Chargement...";
+  const fresh = latestOnly("stats");
   try {
-    const games = await listFinishedGames();
-    if (games.length === 0) {
-      container.textContent = "Aucune partie terminée pour le moment.";
-      return;
-    }
-    const stats = computePlayerStats(games);
+    await listFinishedGames(fresh(renderStatsCards));
+  } catch (err) {
+    console.error(err);
+    fresh(() => {
+      container.textContent = "Impossible de charger les statistiques. Vérifie ta connexion.";
+    })();
+  }
+}
+
+function renderStatsCards(games) {
+  const container = document.getElementById("stats-content");
+  if (games.length === 0) {
+    container.textContent = "Aucune partie terminée pour le moment.";
+    return;
+  }
+  const stats = computePlayerStats(games);
     container.innerHTML = stats
       .map((s) => {
         const winRate = Math.round((s.wins / s.gamesPlayed) * 100);
@@ -1141,10 +1214,6 @@ async function renderStats() {
           </div>`;
       })
       .join("");
-  } catch (err) {
-    console.error(err);
-    container.textContent = "Impossible de charger les statistiques. Vérifie ta connexion.";
-  }
 }
 
 document.getElementById("btn-stats").addEventListener("click", () => navigateTo("stats"));
@@ -1204,10 +1273,10 @@ function showCrewScreen() {
   showScreen("crew");
 }
 
-async function enterCrew(code, message = "") {
+function enterCrew(code, message = "") {
   useCrew(code);
-  await renderHome(message);
   showScreen("home");
+  renderHome(message);
 }
 
 document.getElementById("btn-join-crew").addEventListener("click", async () => {
@@ -1240,11 +1309,39 @@ document.getElementById("btn-copy-crew").addEventListener("click", async (e) => 
   }
 });
 
+// ---------- État de synchronisation ----------
+
+// Avec un bon réseau, un envoi dure moins d'une seconde : le bandeau n'apparaît qu'au-delà,
+// pour ne pas clignoter à chaque manche.
+const SYNC_BANNER_DELAY_MS = 1500;
+let syncBannerTimer = null;
+
+function renderSyncStatus({ pending, error }) {
+  const banner = document.getElementById("sync-status");
+  clearTimeout(syncBannerTimer);
+  if (error) {
+    banner.textContent =
+      "⚠️ Un enregistrement a été refusé par le serveur. Vérifie le code d'équipage et recharge l'application.";
+    banner.className = "sync-status sync-status-error";
+  } else if (pending > 0) {
+    syncBannerTimer = setTimeout(() => {
+      banner.textContent = "⏳ Enregistré sur ce téléphone : envoi automatique dès le retour du réseau.";
+      banner.className = "sync-status";
+    }, SYNC_BANNER_DELAY_MS);
+  } else {
+    banner.className = "sync-status hidden";
+  }
+}
+
+onSyncStatus(renderSyncStatus);
+
 // ---------- Démarrage ----------
 
 const savedCrewCode = loadCrewCode();
 if (savedCrewCode) {
   enterCrew(savedCrewCode);
+  // Manches enregistrées hors ligne lors d'une session précédente et pas encore envoyées.
+  watchPendingWritesFromPreviousSession();
 } else {
   showCrewScreen();
 }

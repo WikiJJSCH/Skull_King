@@ -83,9 +83,21 @@ Ouvrir l'URL GitHub Pages sur le téléphone, puis :
   apparaître automatiquement.
 - **iOS (Safari)** : bouton Partager > "Sur l'écran d'accueil".
 
-L'app s'ouvre alors en plein écran comme une app native, et l'interface de base reste utilisable même
-avec une connexion instable (l'app shell est mise en cache par le service worker ; la sauvegarde des
-scores nécessite en revanche une connexion réseau pour joindre Firestore).
+L'app s'ouvre alors en plein écran comme une app native.
+
+### Sans réseau
+
+Une partie peut se jouer entièrement sans connexion, une fois l'application ouverte au moins une fois
+en ligne :
+
+- le service worker met en cache l'application et le SDK Firebase, qui permettent de la démarrer ;
+- les parties sont conservées dans le cache local de Firestore (IndexedDB) : l'accueil, l'historique et
+  les statistiques s'affichent d'abord depuis ce cache, puis se mettent à jour quand le serveur répond ;
+- chaque partie créée ou manche validée est enregistrée immédiatement sur le téléphone, puis envoyée au
+  serveur dès que le réseau revient, même si l'application a été fermée entre-temps. Un bandeau
+  « Enregistré sur ce téléphone » le signale tant que l'envoi n'a pas eu lieu.
+
+Les parties jouées hors ligne n'apparaissent sur les autres appareils qu'après cet envoi.
 
 ## Règles de score implémentées
 

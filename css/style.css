@@ -963,3 +963,19 @@ table.scoreboard tr.round-row-editable:active td {
   opacity: 0.4;
   cursor: default;
 }
+
+/* ---------- État de synchronisation ---------- */
+
+.sync-status {
+  padding: 0.5rem 1rem;
+  background: var(--color-bg-alt);
+  border-bottom: 1px solid var(--color-accent);
+  color: var(--color-text-light);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.sync-status-error {
+  background: var(--color-danger);
+  color: white;
+}
