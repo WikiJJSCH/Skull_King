@@ -180,6 +180,10 @@
 
       <fieldset>
         <legend>Joueurs</legend>
+        <div id="known-players" class="known-players hidden">
+          <p class="table-hint">Joueurs habituels (touche pour ajouter ou retirer) :</p>
+          <div id="known-players-list" class="known-players-list"></div>
+        </div>
         <div id="players-list"></div>
         <button id="btn-add-player" class="btn btn-small" type="button">+ Ajouter un joueur</button>
       </fieldset>
@@ -345,8 +349,8 @@
       <div id="finished-ranking"></div>
       <p id="finished-share-status" class="status-msg"></p>
       <div class="button-stack">
+        <button id="btn-finished-rematch" class="btn btn-primary">Rejouer avec les mêmes joueurs</button>
         <button id="btn-share-result" class="btn btn-secondary">Partager le résultat</button>
-        <button id="btn-finished-new-game" class="btn btn-primary">Nouvelle partie</button>
         <button id="btn-finished-home" class="btn btn-secondary">Accueil</button>
       </div>
     </section>

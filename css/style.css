@@ -916,3 +916,50 @@ table.scoreboard tr.round-row-editable:active td {
 #crew-current {
   margin-bottom: 1rem;
 }
+
+/* ---------- Joueurs habituels (setup) ---------- */
+
+.known-players {
+  margin-bottom: 0.75rem;
+}
+
+.known-players .table-hint {
+  margin-top: 0;
+}
+
+.known-players-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.known-player-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 0.25rem 0.75rem 0.25rem 0.3rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-light);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.known-player-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.known-player-chip[aria-pressed="true"] {
+  background: var(--color-accent);
+  color: #1a1200;
+}
+
+.known-player-chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

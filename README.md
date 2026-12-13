@@ -163,6 +163,12 @@ des points.
   persistante entre les parties.
 - **Partage du résultat** : en fin de partie, un bouton "Partager le résultat" génère un résumé texte du
   classement, via l'API Web Share si disponible (sinon copie dans le presse-papiers).
+- **Rejouer** : en fin de partie, le bouton "Rejouer avec les mêmes joueurs" ouvre la création de partie
+  pré-remplie avec les mêmes joueurs, avatars, nombre de manches et règles, modifiables avant de lancer.
+- **Joueurs habituels** : à la création d'une partie, les joueurs de l'historique de l'équipage sont
+  proposés sous forme de pastilles (les plus fréquents en premier, avec leur dernier avatar). Toucher
+  une pastille ajoute le joueur, la retoucher le retire. Les noms sont rapprochés sans tenir compte des
+  majuscules ni des espaces autour.
 
 ## Limites connues (v1)
 
