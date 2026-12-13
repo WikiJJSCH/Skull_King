@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-skull-king \"node --test tests/emulator/*.emulator.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-skull-king \"node --test tests/emulator/*.emulator.mjs\"",
+    "cache:fingerprint": "node scripts/cache-fingerprint.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

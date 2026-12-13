@@ -151,8 +151,22 @@ fermeture.
 Chaque version est installée en bloc par le service worker (fichiers listés dans `sw.js`, cache nommé
 `CACHE_NAME`) : l'application ne mélange jamais des fichiers de deux versions. Quand une nouvelle version
 est publiée, un bandeau « Une nouvelle version est disponible » propose de recharger ; elle n'est jamais
-appliquée d'office, pour ne pas interrompre une saisie. **À chaque modification d'un fichier mis en
-cache, changer `CACHE_NAME` dans `sw.js`.**
+appliquée d'office, pour ne pas interrompre une saisie.
+
+**À chaque modification d'un fichier mis en cache**, changer `CACHE_NAME` dans `sw.js`, puis enregistrer
+l'empreinte de la nouvelle version :
+
+```bash
+npm run cache:fingerprint
+```
+
+Un oubli ferait rester les applications installées sur l'ancienne version, sans bandeau de mise à jour.
+Le test `tests/cache-version.test.mjs` (lancé par `node --test`) le détecte : il compare l'empreinte des
+fichiers mis en cache à celle enregistrée dans `tests/cache-fingerprint.json`. La commande refuse
+d'enregistrer une nouvelle empreinte tant que `CACHE_NAME` n'a pas changé.
+
+Modifier `sw.js` lui-même (même un commentaire) déclenche aussi l'installation d'un nouveau service
+worker sur les appareils : ne le faire qu'avec un changement de `CACHE_NAME`.
 
 ## Règles de score implémentées
 
