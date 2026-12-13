@@ -28,19 +28,47 @@ import {
 import { firebaseConfig } from "./firebase-config.js";
 import { sanitizeGame } from "./game-data.js";
 
+// Vérifie qu'IndexedDB fonctionne vraiment (navigation privée, stockage plein ou bloqué...). Sans ce
+// contrôle préalable, le cache local de Firestore peut échouer au point de bloquer toute écriture.
+function probeIndexedDb(timeoutMs = 2000) {
+  return new Promise((resolve) => {
+    const probeName = "skull-king-storage-check";
+    const timer = setTimeout(() => resolve(false), timeoutMs);
+    const done = (available) => {
+      clearTimeout(timer);
+      resolve(available);
+    };
+    try {
+      const request = indexedDB.open(probeName);
+      request.onsuccess = () => {
+        request.result.close();
+        indexedDB.deleteDatabase(probeName);
+        done(true);
+      };
+      request.onerror = () => done(false);
+      request.onblocked = () => done(false);
+    } catch {
+      done(false);
+    }
+  });
+}
+
+// true : les écritures en attente survivent à la fermeture de l'application ; false : elles ne sont
+// gardées qu'en mémoire, le temps que l'application reste ouverte.
+const localPersistence = await probeIndexedDb();
+
 let db = null;
 let crewCode = null;
 
 export function initDb() {
   if (!db) {
     const app = initializeApp(firebaseConfig);
-    try {
+    if (localPersistence) {
       db = initializeFirestore(app, {
         localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
       });
-    } catch (err) {
-      // Stockage local indisponible (navigation privée...) : l'application fonctionne en ligne seulement.
-      console.warn("Cache Firestore local indisponible", err);
+    } else {
+      console.warn("Stockage local indisponible : les enregistrements en attente restent en mémoire");
       db = getFirestore(app);
     }
   }
@@ -67,7 +95,7 @@ let lastSyncError = null;
 const syncListeners = new Set();
 
 function notifySync() {
-  const status = { pending: pendingWrites, error: lastSyncError };
+  const status = { pending: pendingWrites, error: lastSyncError, persistent: localPersistence };
   for (const listener of syncListeners) listener(status);
 }
 
@@ -91,12 +119,12 @@ function trackWrite(promise) {
 }
 
 /**
- * Abonne un écouteur à l'état des envois : { pending: nombre d'envois en attente, error: dernier refus }.
- * Les écritures laissées en attente par une session précédente sont aussi suivies.
+ * Abonne un écouteur à l'état des envois : { pending: nombre d'envois en attente, error: dernier refus,
+ * persistent: true si les envois en attente sont conservés même après fermeture de l'application }.
  */
 export function onSyncStatus(listener) {
   syncListeners.add(listener);
-  listener({ pending: pendingWrites, error: lastSyncError });
+  listener({ pending: pendingWrites, error: lastSyncError, persistent: localPersistence });
 }
 
 export function watchPendingWritesFromPreviousSession() {

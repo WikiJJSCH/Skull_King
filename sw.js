@@ -1,4 +1,11 @@
-const CACHE_NAME = "skull-king-v9";
+// Service worker : met l'application en cache pour un démarrage rapide et hors ligne.
+//
+// Chaque version est installée en bloc dans son propre cache (CACHE_NAME), puis servie telle quelle :
+// HTML, CSS et modules JS proviennent toujours du même déploiement. Une nouvelle version attend que
+// l'utilisateur accepte de recharger (bandeau dans l'application), pour ne jamais interrompre une saisie.
+// À chaque modification d'un fichier mis en cache, changer CACHE_NAME.
+
+const CACHE_NAME = "skull-king-v10";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -10,6 +17,7 @@ const APP_SHELL = [
   "./js/crew.js",
   "./js/players.js",
   "./js/game-data.js",
+  "./js/html.js",
   "./js/db.js",
   "./js/firebase-config.js",
   "./icons/icon-192.png",
@@ -24,58 +32,50 @@ const APP_SHELL = [
 const FIREBASE_SDK_PREFIX = "https://www.gstatic.com/firebasejs/10.12.2/";
 const FIREBASE_SDK = [FIREBASE_SDK_PREFIX + "firebase-app.js", FIREBASE_SDK_PREFIX + "firebase-firestore.js"];
 
+// Jusqu'à la v9, le cache était mis à jour fichier par fichier et ces versions n'affichent pas le
+// bandeau de mise à jour : on les remplace donc sans attendre, une seule fois.
+const LEGACY_CACHE = /^skull-king-v[1-9]$/;
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll([...APP_SHELL, ...FIREBASE_SDK])));
-  self.skipWaiting();
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      // cache: "reload" contourne le cache HTTP du navigateur : la version installée est bien la nouvelle.
+      await cache.addAll([...APP_SHELL, ...FIREBASE_SDK].map((url) => new Request(url, { cache: "reload" })));
+      const keys = await caches.keys();
+      if (keys.some((key) => LEGACY_CACHE.test(key))) await self.skipWaiting();
+    })()
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })()
   );
-  self.clients.claim();
+});
+
+// Demande de l'application, après accord de l'utilisateur : la nouvelle version prend le relais.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  const url = new URL(event.request.url);
-
-  // SDK Firebase : cache d'abord, le réseau seulement s'il manque.
-  if (event.request.url.startsWith(FIREBASE_SDK_PREFIX)) {
-    event.respondWith(
-      caches.match(event.request).then(
-        (cached) =>
-          cached ||
-          fetch(event.request).then((response) => {
-            if (response.ok) {
-              const clone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-            }
-            return response;
-          })
-      )
-    );
-    return;
-  }
-
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  const isSdk = request.url.startsWith(FIREBASE_SDK_PREFIX);
   // Les autres origines (dont Firestore lui-même) passent directement au réseau.
-  if (url.origin !== self.location.origin) return;
+  if (!isSdk && url.origin !== self.location.origin) return;
 
-  // App shell : réponse immédiate depuis le cache, mise à jour du cache en arrière-plan.
+  // Cache de la version installée uniquement ; le réseau sert de secours sans modifier ce cache.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((response) => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.match(request, { ignoreSearch: request.mode === "navigate" }))
+      .then((cached) => cached || fetch(request))
   );
 });

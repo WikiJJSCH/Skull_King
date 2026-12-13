@@ -979,3 +979,15 @@ table.scoreboard tr.round-row-editable:active td {
   background: var(--color-danger);
   color: white;
 }
+
+.update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.update-banner .btn-small {
+  margin-bottom: 0;
+}
