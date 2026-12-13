@@ -99,6 +99,19 @@ en ligne :
 
 Les parties jouées hors ligne n'apparaissent sur les autres appareils qu'après cet envoi.
 
+Si le stockage local du navigateur est indisponible (navigation privée, stockage plein ou bloqué),
+l'application le détecte au démarrage et fonctionne sans cache local : le bandeau indique alors « En
+attente d'envoi au serveur : garde l'application ouverte », car un envoi en attente serait perdu à la
+fermeture.
+
+### Mises à jour
+
+Chaque version est installée en bloc par le service worker (fichiers listés dans `sw.js`, cache nommé
+`CACHE_NAME`) : l'application ne mélange jamais des fichiers de deux versions. Quand une nouvelle version
+est publiée, un bandeau « Une nouvelle version est disponible » propose de recharger ; elle n'est jamais
+appliquée d'office, pour ne pas interrompre une saisie. **À chaque modification d'un fichier mis en
+cache, changer `CACHE_NAME` dans `sw.js`.**
+
 ## Règles de score implémentées
 
 - Annonce = 0 réussie : `+10 × numéro de manche` (valeur configurable)

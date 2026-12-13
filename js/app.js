@@ -12,6 +12,7 @@ import {
 import { AVATAR_ICONS, sanitizeAvatar } from "./avatar.js";
 import { generateCrewCode, normalizeCrewCode } from "./crew.js";
 import { playerKey, knownPlayers, rematchSetup } from "./players.js";
+import { escapeHtml } from "./html.js";
 import {
   setCrew,
   createGame,
@@ -306,9 +307,11 @@ function addPlayerRow(name = "", avatar = null) {
     <button type="button" class="player-avatar-btn" aria-label="Choisir un avatar">
       <span class="player-avatar player-avatar-initial">+</span>
     </button>
-    <input type="text" class="player-name-input" placeholder="Nom du joueur" value="${escapeHtml(name)}" />
+    <input type="text" class="player-name-input" placeholder="Nom du joueur" />
     <button type="button" class="btn-remove-player" aria-label="Supprimer">✕</button>
   `;
+  // Affecté comme propriété, le nom n'est jamais interprété comme du HTML.
+  nameInputOf(row).value = name;
   row.querySelector(".player-avatar-btn").addEventListener("click", () => openAvatarPicker(row));
   row.querySelector(".btn-remove-player").addEventListener("click", () => removePlayerRow(row));
   nameInputOf(row).addEventListener("input", () => {
@@ -392,11 +395,6 @@ function updateAddPlayerButtonState() {
   document.getElementById("btn-add-player").disabled = count >= 8;
 }
 
-function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
-}
 
 // ---------- Avatars joueur ----------
 
@@ -1228,10 +1226,52 @@ document.getElementById("btn-header-home").addEventListener("click", () => navig
 
 // ---------- Service worker ----------
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch((err) => console.error("SW registration failed", err));
+// Une nouvelle version téléchargée attend l'accord de l'utilisateur avant de remplacer celle en cours :
+// un rechargement automatique pourrait interrompre la saisie d'une manche.
+function showUpdateBanner(worker) {
+  const banner = document.getElementById("update-banner");
+  banner.classList.remove("hidden");
+  document.getElementById("btn-apply-update").onclick = (e) => {
+    e.currentTarget.disabled = true;
+    worker.postMessage({ type: "SKIP_WAITING" });
+  };
+}
+
+function watchForUpdates(registration) {
+  if (!registration) return;
+  if (registration.waiting && navigator.serviceWorker.controller) showUpdateBanner(registration.waiting);
+  registration.addEventListener("updatefound", () => {
+    const worker = registration.installing;
+    if (!worker) return;
+    worker.addEventListener("statechange", () => {
+      // Sans service worker actif, c'est une première installation, pas une mise à jour.
+      if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdateBanner(worker);
+    });
   });
+  // Une PWA iOS reprend souvent depuis l'arrière-plan sans être rechargée : on vérifie à chaque retour.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") registration.update().catch(() => {});
+  });
+}
+
+if ("serviceWorker" in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // La nouvelle version a pris le relais : on recharge pour l'utiliser en entier.
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+  const registerServiceWorker = () =>
+    navigator.serviceWorker
+      .register("sw.js")
+      .then(watchForUpdates)
+      .catch((err) => console.error("SW registration failed", err));
+  // db.js attend la vérification du stockage local avant de s'exécuter : ce module peut donc démarrer
+  // après l'événement "load" de la page, qu'il ne faut pas attendre dans ce cas.
+  if (document.readyState === "complete") registerServiceWorker();
+  else window.addEventListener("load", registerServiceWorker);
 }
 
 // ---------- Équipage ----------
@@ -1316,7 +1356,7 @@ document.getElementById("btn-copy-crew").addEventListener("click", async (e) => 
 const SYNC_BANNER_DELAY_MS = 1500;
 let syncBannerTimer = null;
 
-function renderSyncStatus({ pending, error }) {
+function renderSyncStatus({ pending, error, persistent }) {
   const banner = document.getElementById("sync-status");
   clearTimeout(syncBannerTimer);
   if (error) {
@@ -1325,7 +1365,10 @@ function renderSyncStatus({ pending, error }) {
     banner.className = "sync-status sync-status-error";
   } else if (pending > 0) {
     syncBannerTimer = setTimeout(() => {
-      banner.textContent = "⏳ Enregistré sur ce téléphone : envoi automatique dès le retour du réseau.";
+      // On n'annonce une sauvegarde sur le téléphone que si le stockage local a été vérifié.
+      banner.textContent = persistent
+        ? "⏳ Enregistré sur ce téléphone : envoi automatique dès le retour du réseau."
+        : "⏳ En attente d'envoi au serveur : garde l'application ouverte jusqu'au retour du réseau.";
       banner.className = "sync-status";
     }, SYNC_BANNER_DELAY_MS);
   } else {

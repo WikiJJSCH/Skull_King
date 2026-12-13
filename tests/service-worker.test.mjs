@@ -15,6 +15,17 @@ describe("sw.js", () => {
     }
   });
 
+  test("ne modifie pas le cache en cours d'utilisation (pas de mélange entre deux versions)", () => {
+    // Seule l'installation d'une version remplit son cache, en bloc.
+    assert.doesNotMatch(sw, /cache\.put\(/);
+  });
+
+  test("est enregistré même si app.js démarre après l'événement load de la page", () => {
+    // db.js attend la vérification du stockage local : app.js peut s'exécuter après "load".
+    const app = read("js/app.js");
+    assert.match(app, /document\.readyState === "complete"/);
+  });
+
   test("met en cache la version du SDK Firebase importée par l'application", () => {
     const prefix = sw.match(/FIREBASE_SDK_PREFIX = "([^"]+)"/)[1];
     const imports = [...read("js/db.js").matchAll(/from "(https:\/\/www\.gstatic\.com\/[^"]+)"/g)].map((m) => m[1]);
