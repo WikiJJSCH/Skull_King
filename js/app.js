@@ -11,6 +11,7 @@ import {
 } from "./scoring.js";
 import { AVATAR_ICONS, sanitizeAvatar } from "./avatar.js";
 import { generateCrewCode, normalizeCrewCode } from "./crew.js";
+import { playerKey, knownPlayers, rematchSetup } from "./players.js";
 import {
   setCrew,
   migrateLegacyGames,
@@ -36,7 +37,6 @@ const SCREEN_NAV = {
 };
 
 let currentGame = null;
-let lastPlayerNames = ["", ""];
 let editingRoundIndex = null;
 
 function uid() {
@@ -218,14 +218,36 @@ document.getElementById("in-progress-list").addEventListener("click", async (e) 
 
 // ---------- Configuration (setup) ----------
 
-function renderPlayerRows() {
+const EMPTY_SETUP_PLAYERS = [
+  { name: "", avatar: null },
+  { name: "", avatar: null },
+];
+
+function renderPlayerRows(players = EMPTY_SETUP_PLAYERS) {
   const list = document.getElementById("players-list");
   list.innerHTML = "";
-  lastPlayerNames.forEach((name, idx) => addPlayerRow(name));
+  players.forEach((p) => addPlayerRow(p.name, p.avatar));
   updateAddPlayerButtonState();
 }
 
-function addPlayerRow(name = "") {
+function nameInputOf(row) {
+  return row.querySelector(".player-name-input");
+}
+
+// Retire la ligne d'un joueur, ou la vide s'il ne reste que les 2 lignes minimum.
+function removePlayerRow(row) {
+  const list = document.getElementById("players-list");
+  if (list.querySelectorAll(".player-row").length > 2) {
+    row.remove();
+  } else {
+    nameInputOf(row).value = "";
+    setRowAvatar(row, null);
+  }
+  updateAddPlayerButtonState();
+  syncKnownPlayerChips();
+}
+
+function addPlayerRow(name = "", avatar = null) {
   const list = document.getElementById("players-list");
   const row = document.createElement("div");
   row.className = "player-row";
@@ -238,15 +260,83 @@ function addPlayerRow(name = "") {
     <button type="button" class="btn-remove-player" aria-label="Supprimer">✕</button>
   `;
   row.querySelector(".player-avatar-btn").addEventListener("click", () => openAvatarPicker(row));
-  row.querySelector(".btn-remove-player").addEventListener("click", () => {
-    if (list.querySelectorAll(".player-row").length > 2) {
-      row.remove();
-      updateAddPlayerButtonState();
-    }
+  row.querySelector(".btn-remove-player").addEventListener("click", () => removePlayerRow(row));
+  nameInputOf(row).addEventListener("input", () => {
+    // Sans avatar choisi, l'initiale affichée suit le nom saisi.
+    if (!row.dataset.avatar) setRowAvatar(row, null);
+    syncKnownPlayerChips();
   });
   list.appendChild(row);
+  const safeAvatar = sanitizeAvatar(avatar);
+  if (safeAvatar) setRowAvatar(row, safeAvatar.value);
   updateAddPlayerButtonState();
+  return row;
 }
+
+// ---------- Joueurs habituels (pastilles) ----------
+
+let knownPlayerList = [];
+
+function gameTimestamp(game) {
+  return game.createdAt && typeof game.createdAt.toMillis === "function" ? game.createdAt.toMillis() : 0;
+}
+
+async function loadKnownPlayers() {
+  const container = document.getElementById("known-players");
+  container.classList.add("hidden");
+  try {
+    const [inProgress, finished] = await Promise.all([listInProgressGames(), listFinishedGames()]);
+    const games = [...inProgress, ...finished].sort((a, b) => gameTimestamp(b) - gameTimestamp(a));
+    knownPlayerList = knownPlayers(games);
+  } catch (err) {
+    // Sans historique, la saisie manuelle des noms reste possible.
+    console.error(err);
+    knownPlayerList = [];
+  }
+  document.getElementById("known-players-list").innerHTML = knownPlayerList
+    .map(
+      (p, i) => `
+      <button type="button" class="known-player-chip" data-index="${i}" aria-pressed="false">
+        ${renderAvatar(p, "known-player-avatar")}<span>${escapeHtml(p.name)}</span>
+      </button>`
+    )
+    .join("");
+  container.classList.toggle("hidden", knownPlayerList.length === 0);
+  syncKnownPlayerChips();
+}
+
+// Met en évidence les joueurs déjà présents dans la liste, et grise les autres quand elle est pleine.
+function syncKnownPlayerChips() {
+  const rows = [...document.querySelectorAll("#players-list .player-row")];
+  const usedKeys = new Set(rows.map((row) => playerKey(nameInputOf(row).value)));
+  const isFull = rows.length >= 8 && rows.every((row) => nameInputOf(row).value.trim());
+  document.querySelectorAll(".known-player-chip").forEach((chip) => {
+    const selected = usedKeys.has(playerKey(knownPlayerList[chip.dataset.index].name));
+    chip.setAttribute("aria-pressed", String(selected));
+    chip.disabled = !selected && isFull;
+  });
+}
+
+document.getElementById("known-players-list").addEventListener("click", (e) => {
+  const chip = e.target.closest(".known-player-chip");
+  if (!chip) return;
+  const player = knownPlayerList[chip.dataset.index];
+  const rows = [...document.querySelectorAll("#players-list .player-row")];
+  const existingRow = rows.find((row) => playerKey(nameInputOf(row).value) === playerKey(player.name));
+  if (existingRow) {
+    removePlayerRow(existingRow);
+    return;
+  }
+  let row = rows.find((r) => !nameInputOf(r).value.trim());
+  if (!row) {
+    if (rows.length >= 8) return;
+    row = addPlayerRow();
+  }
+  nameInputOf(row).value = player.name;
+  const safeAvatar = sanitizeAvatar(player.avatar);
+  setRowAvatar(row, safeAvatar ? safeAvatar.value : null);
+  syncKnownPlayerChips();
+});
 
 function updateAddPlayerButtonState() {
   const count = document.querySelectorAll("#players-list .player-row").length;
@@ -312,8 +402,11 @@ function closeAvatarPicker() {
 function setRowAvatar(row, avatar) {
   row.dataset.avatar = avatar || "";
   const btn = row.querySelector(".player-avatar-btn");
-  const name = row.querySelector(".player-name-input").value;
-  btn.innerHTML = renderAvatar({ name, avatar: avatar || null });
+  const name = nameInputOf(row).value.trim();
+  btn.innerHTML =
+    avatar || name
+      ? renderAvatar({ name, avatar: avatar || null })
+      : '<span class="player-avatar player-avatar-initial">+</span>';
 }
 
 document.getElementById("avatar-picker-gallery").innerHTML = AVATAR_ICONS.map(
@@ -387,14 +480,22 @@ function readRuleInputsFromForm() {
   return rules;
 }
 
-function initSetupScreen() {
-  renderPlayerRows();
-  document.getElementById("input-num-rounds").value = 10;
-  fillRuleInputs(DEFAULT_RULES);
+/**
+ * @param {{players: Array, numRounds: number, rules: object} | null} prefill - paramètres repris
+ *   d'une partie précédente (voir rematchSetup), ou null pour un formulaire vierge
+ */
+function initSetupScreen(prefill = null) {
+  renderPlayerRows(prefill ? prefill.players : EMPTY_SETUP_PLAYERS);
+  document.getElementById("input-num-rounds").value = prefill ? prefill.numRounds : 10;
+  fillRuleInputs(prefill ? prefill.rules : DEFAULT_RULES);
   document.getElementById("setup-errors").textContent = "";
+  loadKnownPlayers();
 }
 
-document.getElementById("btn-add-player").addEventListener("click", () => addPlayerRow(""));
+document.getElementById("btn-add-player").addEventListener("click", () => {
+  addPlayerRow("");
+  syncKnownPlayerChips();
+});
 
 document.getElementById("btn-reset-rules").addEventListener("click", () => fillRuleInputs(DEFAULT_RULES));
 
@@ -437,7 +538,6 @@ document.getElementById("btn-start-game").addEventListener("click", async () => 
   try {
     const id = await createGame(gameData);
     currentGame = { id, ...gameData };
-    lastPlayerNames = names;
     renderRoundScreen();
     showScreen("round");
   } catch (err) {
@@ -887,8 +987,8 @@ document.getElementById("btn-share-result").addEventListener("click", async () =
   }
 });
 
-document.getElementById("btn-finished-new-game").addEventListener("click", () => {
-  initSetupScreen();
+document.getElementById("btn-finished-rematch").addEventListener("click", () => {
+  initSetupScreen(rematchSetup(currentGame, DEFAULT_RULES));
   showScreen("setup");
 });
 document.getElementById("btn-finished-home").addEventListener("click", () => navigateTo("home"));
