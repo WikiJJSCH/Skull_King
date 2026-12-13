@@ -20,6 +20,7 @@ import {
   MAX_PLAYER_NAME_LENGTH,
 } from "./players.js";
 import { escapeHtml } from "./html.js";
+import { rankedPlayers, computePlayerStats } from "./stats.js";
 import {
   setCrew,
   createGame,
@@ -884,10 +885,7 @@ document.getElementById("btn-validate-round").addEventListener("click", (e) => {
 });
 
 // ---------- Tableau des scores ----------
-
-function rankedPlayers(game) {
-  return [...game.players].sort((a, b) => (game.totals[b.id] || 0) - (game.totals[a.id] || 0));
-}
+// Classement : rankedPlayers (js/stats.js).
 
 function getWinners(game) {
   return computeRanks(game)
@@ -1154,46 +1152,7 @@ function renderHistoryDetail(game) {
 }
 
 // ---------- Statistiques par joueur ----------
-
-/**
- * Agrège les statistiques par joueur à partir des parties terminées. Les joueurs sont
- * regroupés par nom exact (aucune identité persistante entre parties, chaque partie
- * génère de nouveaux id joueur).
- */
-function computePlayerStats(games) {
-  const statsByName = {};
-
-  for (const game of games) {
-    const ranked = rankedPlayers(game);
-    const bestTotal = ranked.length > 0 ? game.totals[ranked[0].id] || 0 : 0;
-
-    for (const p of game.players) {
-      const stats =
-        statsByName[p.name] ||
-        (statsByName[p.name] = {
-          name: p.name,
-          gamesPlayed: 0,
-          wins: 0,
-          totalScoreSum: 0,
-          bestRound: null,
-          worstRound: null,
-        });
-
-      stats.gamesPlayed += 1;
-      stats.totalScoreSum += game.totals[p.id] || 0;
-      if ((game.totals[p.id] || 0) === bestTotal) stats.wins += 1;
-
-      for (const round of game.rounds) {
-        const entry = round.entries && round.entries[p.id];
-        if (!entry || typeof entry.score !== "number") continue;
-        if (stats.bestRound === null || entry.score > stats.bestRound) stats.bestRound = entry.score;
-        if (stats.worstRound === null || entry.score < stats.worstRound) stats.worstRound = entry.score;
-      }
-    }
-  }
-
-  return Object.values(statsByName).sort((a, b) => b.wins - a.wins);
-}
+// Calcul dans js/stats.js (computePlayerStats).
 
 async function renderStats() {
   const container = document.getElementById("stats-content");

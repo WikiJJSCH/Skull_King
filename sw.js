@@ -6,7 +6,7 @@
 // À chaque modification d'un fichier mis en cache, changer CACHE_NAME.
 
 const CACHE_PREFIX = "skull-king-";
-const CACHE_NAME = CACHE_PREFIX + "v13";
+const CACHE_NAME = CACHE_PREFIX + "v14";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -19,6 +19,7 @@ const APP_SHELL = [
   "./js/players.js",
   "./js/game-data.js",
   "./js/html.js",
+  "./js/stats.js",
   "./js/db.js",
   "./js/firebase-config.js",
   "./icons/icon-192.png",
